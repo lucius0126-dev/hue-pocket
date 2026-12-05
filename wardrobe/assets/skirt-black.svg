@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400" fill="none">
+  <defs><linearGradient id="fabric" x1="114" y1="90" x2="258" y2="327" gradientUnits="userSpaceOnUse"><stop stop-color="#424A43"/><stop offset="1" stop-color="#242D26"/></linearGradient><filter id="shadow"><feDropShadow dy="8" stdDeviation="8" flood-color="#1C281F" flood-opacity=".14"/></filter></defs>
+  <ellipse cx="180" cy="349" rx="111" ry="8" fill="#28382C" opacity=".055"/>
+  <g filter="url(#shadow)">
+    <path d="M125 77q55 10 110 0l57 248q-112 29-224 0Z" fill="url(#fabric)" stroke="#263129" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M125 77q55 10 110 0l5 22q-60 10-120 0Z" fill="#303C32" stroke="#263129" stroke-width="1.4"/>
+    <path d="m139 101-35 226m55-223-12 229m54-229 12 229m8-232 35 226" stroke="#697264" stroke-width="1.5" opacity=".48"/>
+    <path d="m145 103-26 222m47-220-7 225m35-225 7 225m14-227 26 222" stroke="#101D14" stroke-width="9" opacity=".16"/>
+    <path d="M76 318q104 26 208 0" stroke="#7C8577" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>
+    <path d="m229 86 2 25" stroke="#899282" stroke-width="1.2"/><circle cx="229" cy="88" r="2" fill="#B5B7A5"/>
+  </g>
+</svg>

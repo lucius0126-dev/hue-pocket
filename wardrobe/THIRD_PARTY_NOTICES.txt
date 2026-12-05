@@ -1,0 +1,23 @@
+Background removal runs locally in the browser. No photos are sent to an inference service.
+
+U-2-Net / U2NETP model
+Authors: Xuebin Qin and U-2-Net contributors
+License: Apache-2.0 (licenses/U-2-Net.txt)
+Source: https://github.com/xuebinqin/U-2-Net
+Model distributed by rembg: https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+SHA-256: 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8
+
+Preprocessing follows rembg U2netpSession conventions (independent JavaScript implementation).
+Source: https://github.com/danielgatis/rembg
+License: MIT (licenses/rembg.txt)
+
+ONNX Runtime Web 1.23.2
+Copyright (c) Microsoft Corporation. All rights reserved.
+License: MIT (licenses/onnxruntime.txt)
+Source: https://www.npmjs.com/package/onnxruntime-web/v/1.23.2
+Additional upstream notices: https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt
+
+Vendored runtime files are the unmodified files from the pinned npm release:
+vendor/ort/ort.wasm.min.mjs
+vendor/ort/ort-wasm-simd-threaded.mjs
+vendor/ort/ort-wasm-simd-threaded.wasm

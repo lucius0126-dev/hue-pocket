@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400" fill="none">
+  <defs>
+    <linearGradient id="fabric" x1="112" y1="65" x2="264" y2="346" gradientUnits="userSpaceOnUse"><stop stop-color="#FEFEFB"/><stop offset="1" stop-color="#E5E8E2"/></linearGradient>
+    <filter id="shadow" x="0" y="0" width="360" height="400" filterUnits="userSpaceOnUse"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#243126" flood-opacity=".1"/></filter>
+  </defs>
+  <ellipse cx="180" cy="352" rx="91" ry="9" fill="#28382C" opacity=".055"/>
+  <g filter="url(#shadow)">
+    <path d="M140 62 113 72 91 84 45 203 79 221 113 154 107 325Q140 340 180 336Q221 340 253 325L247 154 281 221 315 203 269 84 247 72 220 62Z" fill="url(#fabric)" stroke="#D5DCD3" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M140 62 159 92H201L220 62Q180 48 140 62Z" fill="#D8DFD6"/>
+    <path d="m140 62 40 38-25 23-25-43Zm80 0-40 38 25 23 25-43Z" fill="#FCFCF8" stroke="#D6DDD3" stroke-width="1.5"/>
+    <path d="M180 102V333M186 112V331" stroke="#CDD6CB" stroke-width="1.5"/>
+    <path d="M202 138H232V178Q217 188 202 178Z" fill="#F2F4EE" stroke="#D8DFD5" stroke-width="1.3"/>
+    <path d="M205 143H229M114 316Q180 328 246 316M51 192 83 209M277 209 309 192" stroke="#CBD4C8" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <path d="M113 86 121 138M247 86 239 138M126 209 121 304M234 209 239 304" stroke="#CAD3C7" stroke-width="2" opacity=".45"/>
+    <g fill="#A6B2A2"><circle cx="182.5" cy="130" r="2"/><circle cx="182.5" cy="166" r="2"/><circle cx="182.5" cy="202" r="2"/><circle cx="182.5" cy="238" r="2"/><circle cx="182.5" cy="274" r="2"/><circle cx="182.5" cy="310" r="2"/></g>
+  </g>
+</svg>

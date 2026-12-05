@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400" fill="none">
+  <defs><linearGradient id="fabric" x1="109" y1="77" x2="242" y2="322" gradientUnits="userSpaceOnUse"><stop stop-color="#F1E9D6"/><stop offset="1" stop-color="#D8CDB4"/></linearGradient><pattern id="knit" width="12" height="12" patternUnits="userSpaceOnUse"><path d="m4 1 2 4 2-4M4 7l2 4 2-4" stroke="#BCAF94" stroke-opacity=".2" stroke-width="1"/></pattern><filter id="shadow"><feDropShadow dy="8" stdDeviation="8" flood-color="#4D4938" flood-opacity=".12"/></filter></defs>
+  <ellipse cx="180" cy="351" rx="99" ry="8" fill="#28382C" opacity=".055"/>
+  <g filter="url(#shadow)">
+    <path id="body" d="m139 69-41 17-49 205 40 12 36-122-5 147q60 10 120 0l-5-147 36 122 40-12-49-205-41-17Z" fill="url(#fabric)" stroke="#C6B99D" stroke-width="2" stroke-linejoin="round"/>
+    <use href="#body" fill="url(#knit)" stroke="none"/>
+    <path d="M140 68Q143 110 180 110Q217 110 220 68L207 65Q205 93 180 94Q155 93 153 65Z" fill="#CFC2A6" stroke="#C0B193"/>
+    <path d="M153 65Q180 58 207 65Q205 93 180 94Q155 93 153 65Z" fill="#F6F0E1"/>
+    <path d="m52 279 39 12-4 18-40-12Zm217 12 39-12 5 18-40 12ZM120 309q60 10 120 0v23q-60 10-120 0Z" fill="#CFC1A5" stroke="#C0B193"/>
+    <path d="M128 314v18m8-17v18m8-17v18m8-17v18m8-18v18m8-18v19m8-19v19m8-19v19m8-19v19m8-19v18m8-18v18m8-19v18m8-19v18m8-19v18M58 283l-5 16m13-13-5 16m13-13-5 16m13-13-5 16m200-13 5 16m3-19 5 16m3-19 5 16m3-19 5 16" stroke="#B6A68B" stroke-width="1.2"/>
+    <path d="m101 89 23 77m135-77-23 77" stroke="#C2B496" stroke-width="1.7"/>
+  </g>
+</svg>

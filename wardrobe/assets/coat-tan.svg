@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400" fill="none">
+  <defs><linearGradient id="fabric" x1="110" y1="56" x2="253" y2="351" gradientUnits="userSpaceOnUse"><stop stop-color="#D4B990"/><stop offset="1" stop-color="#AE8D63"/></linearGradient><filter id="shadow"><feDropShadow dy="8" stdDeviation="8" flood-color="#493924" flood-opacity=".12"/></filter></defs>
+  <ellipse cx="180" cy="365" rx="98" ry="8" fill="#28382C" opacity=".055"/>
+  <g filter="url(#shadow)">
+    <path d="m142 47-37 21-56 190 37 15 39-119-16 190q71 14 142 0l-16-190 39 119 37-15-56-190-37-21Z" fill="url(#fabric)" stroke="#A9875E" stroke-width="2" stroke-linejoin="round"/>
+    <path d="m142 47 38 21 38-21-8 70-30 48-30-48Z" fill="#79664D"/>
+    <path d="m142 47 38 21-24 46 24 51-46-43 10-21-18-10Zm76 0-38 21 24 46-24 51 46-43-10-21 18-10Z" fill="#DEC5A0" stroke="#AE8E65" stroke-width="1.5"/>
+    <path d="M180 166v182M126 217l31 8-4 51-31-9Zm108 0-31 8 4 51 31-9Z" stroke="#916F48" stroke-width="1.5"/>
+    <path d="m120 200 120 1-1 18-120-1Z" fill="#BE9E72" stroke="#9E7D52"/>
+    <rect x="168" y="198" width="25" height="23" rx="3" stroke="#796444" stroke-width="4"/><path d="M180 200v20" stroke="#796444" stroke-width="2"/>
+    <path d="m57 246 31 12m184 0 31-12M114 335q66 12 132 0" stroke="#E2CAA8" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <g fill="#73583A"><circle cx="164" cy="177" r="4"/><circle cx="196" cy="177" r="4"/><circle cx="164" cy="242" r="4"/><circle cx="196" cy="242" r="4"/><circle cx="164" cy="289" r="4"/><circle cx="196" cy="289" r="4"/></g>
+  </g>
+</svg>

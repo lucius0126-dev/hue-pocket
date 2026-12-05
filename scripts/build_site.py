@@ -19,7 +19,50 @@ FEEDS = [
 HOSTS = {'www.dezeen.com', 'dezeen.com', 'design-milk.com', 'www.design-milk.com'}
 ASSETS = ['index.html', 'app.js', 'color.mjs', 'recommendations.mjs', 'style.css',
           'sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']
+# Only the deployable wardrobe runtime belongs in the shared public site.
+# User photos/backups, development files, and credentials are never copied.
+WARDROBE_FILES = [
+    'index.html', 'app.js', 'domain.js', 'samples.js', 'styles.css', 'icon.svg',
+    'background-removal.js', 'background-worker.js', 'background-math.js', 'photo-flow.js',
+    'models/u2netp.onnx',
+    'vendor/ort/ort.wasm.min.mjs',
+    'vendor/ort/ort-wasm-simd-threaded.mjs',
+    'vendor/ort/ort-wasm-simd-threaded.wasm',
+]
+WARDROBE_OPTIONAL_FILES = ['THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.txt']
+WARDROBE_DIRECTORIES = {'assets': {'.svg'}, 'licenses': {'.txt'}}
 KEYWORDS = re.compile(r'\b(colou?r\w*|palette\w*|paint\w*)\b', re.I)
+
+def copy_wardrobe(source, output):
+    """Copy the reviewed sub-app allowlist without touching Hue Pocket data."""
+    app_source = source/'wardrobe'
+    if not app_source.is_dir():
+        raise ValueError('Stage the final wardrobe/dist files in wardrobe/ before building')
+    source_root = app_source.resolve()
+    if source_root != app_source.absolute():
+        raise ValueError('The wardrobe source directory must not be a symbolic link')
+    selected = []
+    for name in WARDROBE_FILES:
+        asset = app_source/name
+        if not asset.is_file():
+            raise ValueError(f'Missing wardrobe runtime asset: {name}')
+        selected.append(asset)
+    for name in WARDROBE_OPTIONAL_FILES:
+        if (app_source/name).is_file():
+            selected.append(app_source/name)
+    for directory, extensions in WARDROBE_DIRECTORIES.items():
+        folder = app_source/directory
+        if folder.is_dir():
+            selected.extend(path for path in folder.rglob('*')
+                            if path.is_file() and path.suffix.lower() in extensions)
+    for asset in selected:
+        resolved = asset.resolve()
+        if not resolved.is_relative_to(source_root) or asset.is_symlink():
+            raise ValueError(f'Wardrobe asset is outside the staged app: {asset.name}')
+        destination = output/'wardrobe'/asset.relative_to(app_source)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(asset, destination)
+    print(f'Wardrobe: copied {len(selected)} allowlisted assets to /wardrobe/')
 
 def read_url(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'HuePocket/1.0 (public colour headlines)'})
@@ -93,6 +136,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for name in ASSETS:
         shutil.copy2(source/name, output/name)
+    copy_wardrobe(source, output)
     (output/'.nojekyll').touch()
     if (source/'CNAME').exists():
         shutil.copy2(source/'CNAME', output/'CNAME')
