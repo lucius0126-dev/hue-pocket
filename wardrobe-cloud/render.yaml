@@ -1,0 +1,37 @@
+# Deployment requires approval of the ongoing database cost.
+# Target workspace: Lucius ERP (tea-d7ok0cv7f7vs73aua4fg).
+# Publish this directory as wardrobe-cloud/ in the linked repository.
+services:
+  - type: web
+    name: pocket-wardrobe-sync
+    runtime: node
+    repo: https://github.com/lucius0126-dev/hue-pocket
+    branch: main
+    rootDir: wardrobe-cloud
+    region: singapore
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: ALLOWED_ORIGINS
+        value: https://color.bidezato.com
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pocket-wardrobe-db
+          property: connectionString
+
+databases:
+  - name: pocket-wardrobe-db
+    region: singapore
+    plan: 0.1c-256mb
+    diskSizeGB: 1
+    storageAutoscalingEnabled: false
+    ipAllowList: []
