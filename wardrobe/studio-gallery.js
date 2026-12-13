@@ -1,4 +1,5 @@
 const views = [
+  ['front-fit', '試穿身形'],
   ['front-head', '正面近照'], ['front', '正面全身'], ['turn', '斜側半身'],
   ['turn-head', '斜側近照'], ['side', '側面半身'], ['back', '背面全身']
 ];
@@ -51,7 +52,7 @@ export function initStudioGallery() {
     const [name, label] = views[current];
     image.alt = '試穿模特兒，' + label;
     image.src = photo(name);
-    caption.textContent = label + '　' + String(current + 1).padStart(2,'0') + ' / 06';
+    caption.textContent = label + '　' + String(current + 1).padStart(2,'0') + ' / ' + String(views.length).padStart(2,'0');
     thumbs.forEach((button, i) => button.setAttribute('aria-pressed', String(i === current)));
   }
   thumbs.forEach((button, i) => button.onclick = () => select(i));

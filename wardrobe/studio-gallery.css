@@ -41,7 +41,7 @@ body:has(#studio-gallery[open]) {overflow:hidden}
 .studio-selector {display:flex;align-items:center;justify-content:space-between}
 .studio-selector p {margin:0;font-size:15px;letter-spacing:.055em;font-variant-numeric:tabular-nums}
 .studio-selector button {font:28px/1 Georgia,serif}
-.studio-thumbs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.studio-thumbs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
 #studio-gallery .studio-thumbs button {
   position:relative;min-width:0;aspect-ratio:3/4;width:100%;overflow:hidden;
   background:var(--paper);opacity:.72
@@ -64,7 +64,7 @@ body:has(#studio-gallery[open]) {overflow:hidden}
   .studio-photo {height:clamp(215px,calc(var(--gallery-height) - 165px - var(--thumb-height)),min(140vw,635px))}
   .studio-controls {padding:0 12px 12px;gap:6px}
   .studio-selector p {font-size:14px}
-  .studio-thumbs {grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  .studio-thumbs {grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
   #studio-gallery .studio-thumbs button {aspect-ratio:auto;height:var(--thumb-height)}
   .studio-choose {min-height:45px;padding:6px 8px}
 }
@@ -75,7 +75,7 @@ body:has(#studio-gallery[open]) {overflow:hidden}
   .studio-layout-photos {grid-template-columns:minmax(0,1fr) 238px}
   .studio-photo {height:max(226px,calc(var(--gallery-height) - 46px))}
   .studio-controls {padding:6px 14px;gap:5px}
-  .studio-thumbs {grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .studio-thumbs {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
   #studio-gallery .studio-thumbs button {aspect-ratio:auto;height:clamp(48px,15vh,80px)}
   .studio-choose {min-height:44px;padding-block:5px}
 }
