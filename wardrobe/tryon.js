@@ -1,4 +1,5 @@
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js';
+import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js';
 import { productImage } from './gallery-data.js';
 
 const PAIR='wardrobe.tryon.key.v1', RECENT='wardrobe.tryon.latest.v1';
@@ -9,6 +10,10 @@ const write=(key,value)=>{
 };
 const latest=()=>{const [id,time]=read(RECENT).split('.');return /^[0-9a-f]{32}$/.test(id)&&Number(time)>Date.now()-1200000?id:'';};
 const errors={
+  unavailable:'此瀏覽器或通行密鑰尚未支援加密解鎖。請使用新版 Safari 或 Chrome 及支援 PRF 的通行密鑰。',
+  cancelled:'已取消系統驗證，配對設定沒有變更。',
+  unlock:'無法解鎖，請選擇配對時建立的通行密鑰。更換裝置時請用筆電重新配對。',
+  pose:'臉部角度太大，無法可靠對齊人像。請重新生成或更換搭配。',
   auth:'配對碼無效。請用手機相機重新掃描筆電上的配對碼。',
   offline:'電腦離線或已暫停。請確認筆電已喚醒、連網，並開啟桌面的「啟動或恢復」。',
   busy:'電腦正在處理另一套穿搭，請稍後再試。',
@@ -58,6 +63,7 @@ function checkStatus(v,client){
   }).catch(e=>{if(view===v)error(e);});
 }
 function pair(code=''){
+  if(isLocked(read(PAIR)))return locked();
   const v=draw('配對試穿電腦',`
     <p>在筆電桌面開啟「隨身衣櫥試穿」資料夾，點「手機配對」。用手機相機掃描 QR Code，或在下方貼上配對碼。</p>
     <label>私人配對碼<input id="wear-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上配對碼"></label>
@@ -73,17 +79,71 @@ function pair(code=''){
       const client=await connect(key);
       await client.status();
       if(view!==v)return;
-      if(read(PAIR)!==key)write(RECENT,'');
-      write(PAIR,key);session=client;
-      items.length?choose():settings(true);
+      protect(key,client,true);
     }catch(e){if(view===v){error(e);find('#wear-pair').disabled=false;}}
   });
   if(code && !read(PAIR))find('#wear-pair').click();
 }
+function forget(){
+  if(!confirm('從此瀏覽器移除配對金鑰與試穿紀錄？下次須重新掃描筆電的 QR Code。系統儲存的通行密鑰可在裝置密碼設定中移除。'))return;
+  write(PAIR,'');write(RECENT,'');session=null;dialog.close();
+}
+function protect(key,client,newPair){
+  const before=read(PAIR);
+  if(isLocked(before))return locked();
+  const v=draw('保護試穿配對',`
+    <p>建立通行密鑰，以 Face ID 或指紋解鎖這台手機的配對。關閉試穿後會重新上鎖。</p>
+    <p class="wear-small">驗證由手機系統處理，也可能要求裝置密碼。衣櫥不會讀取臉部或指紋資料。</p>
+    ${statusBox}${button('secure','啟用 Face ID 或指紋',true)}
+    ${newPair?button('basic','僅用配對碼，免解鎖'):button('skip','返回設定')}`);
+  const save=value=>{
+    if(view!==v||read(PAIR)!==before)return;
+    write(PAIR,value);
+    if(key!==before)write(RECENT,'');
+    session=client;
+    items.length?choose():settings(newPair);
+  };
+  if(!supported()){
+    find('#wear-secure').disabled=true;
+    error(Error('unavailable'));
+  }
+  action('secure',async()=>{
+    const main=find('#wear-secure');
+    main.disabled=true;
+    message('請依照手機的通行密鑰提示完成驗證。','waiting');
+    try{save(await sealPairing(key));}
+    catch(e){if(view===v){error(e);main.disabled=false;}}
+  });
+  action('basic',()=>{try{save(key);}catch(e){error(e);}});
+  action('skip',()=>settings());
+}
+function locked(){
+  const sealed=read(PAIR);
+  session=null;upload='';
+  const v=draw('解鎖試穿電腦',`
+    <p>配對已上鎖。請使用這台手機的通行密鑰驗證，才能傳送穿搭或查看結果。</p>
+    ${statusBox}${button('unlock','Face ID 或指紋解鎖',true)}
+    <p class="wear-small">手機系統也可能提供裝置密碼。若已遺失通行密鑰，可移除此配對後重新掃描筆電上的 QR Code。</p>
+    ${button('forget','移除此裝置的配對')}`);
+  action('forget',forget);
+  action('unlock',async()=>{
+    find('#wear-unlock').disabled=true;
+    message('等待手機驗證…','waiting');
+    try{
+      const client=await connect(await unlockPairing(sealed));
+      if(view!==v||read(PAIR)!==sealed)return;
+      session=client;
+      if(items.length>8)return failure(Error('count'));
+      items.length?choose():settings();
+    }catch(e){if(view===v){error(e);find('#wear-unlock').disabled=false;}}
+  });
+}
 function settings(paired=false){
+  const secured=isLocked(read(PAIR));
   const v=draw(paired?'配對完成':'試穿設定與結果',`
     ${statusBox}
     ${latest()?button('latest','查看最近一次試穿',true):''}
+    ${secured?'<p class="wear-small">已啟用通行密鑰，關閉試穿後重新上鎖。</p>':button('protect','設定 Face ID 或指紋解鎖',true)}
     <p>在「推薦」、「選品」的搭配或「試搭」點試穿。試穿時請讓電腦保持登入、連網且不休眠。</p>
     <p class="wear-small">任務與圖片加密傳送。結果在中繼暫存最多 15 分鐘，請及時儲存。電腦桌面的「隨身衣櫥試穿」可暫停或恢復接收。</p>
     ${paired?button('browse','看穿搭推薦',true):button('refresh','重新檢查連線')}
@@ -91,10 +151,8 @@ function settings(paired=false){
   action('refresh',()=>settings());
   action('browse',()=>{dialog.close();location.hash='styling';});
   action('latest',()=>watch(latest()));
-  action('forget',()=>{
-    if(!confirm('從這個瀏覽器移除配對金鑰與試穿紀錄？'))return;
-    write(PAIR,'');write(RECENT,'');session=null;dialog.close();
-  });
+  action('forget',forget);
+  action('protect',()=>protect(read(PAIR),session,false));
   checkStatus(v,session);
 }
 function choose(){
@@ -226,8 +284,11 @@ async function open(list){
   items=list;variant=0;selected='profile';upload='';
   const key=read(PAIR);
   if(!key)return pair();
+  if(isLocked(key))return locked();
   try{
-    session=await connect(key);
+    const client=await connect(key);
+    if(read(PAIR)!==key)return;
+    session=client;
     if(items.length>8)return failure(Error('count'));
     items.length?choose():settings();
   }catch{pair();}
@@ -236,6 +297,12 @@ export function openTryOn(list){return open(list.filter(Boolean));}
 export function openTryOnSettings(){return open([]);}
 export function initTryOn(){
   document.body.append(dialog);
+  window.addEventListener('storage',e=>{
+    if(e.key===PAIR||e.key===null){view++;session=null;if(dialog.open)dialog.close();}
+  });
+  window.addEventListener('pagehide',()=>{
+    view++;session=null;if(dialog.open)dialog.close();
+  });
   dialog.addEventListener('close',()=>{if(!dialog.open){reset();upload='';items=[];session=null;}});
   function handlePair(){
     if(!location.hash.startsWith('#tryon-pair='))return;
