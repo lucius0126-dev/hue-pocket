@@ -122,12 +122,19 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
 
     const id = JOB.exec(url)?.[1];
     const next = method === 'GET' && url === '/v1/next';
+    const pause = method === 'DELETE' && url === '/v1/next';
     const status = method === 'GET' && url === '/v1/status';
-    if (!next && !status && !(id && ['GET', 'POST', 'PUT', 'DELETE'].includes(method))) {
+    if (!next && !pause && !status && !(id && ['GET', 'POST', 'PUT', 'DELETE'].includes(method))) {
       return reject(req, res, 404, 'missing');
     }
-    if (!authorized(req, next || method === 'PUT' ? worker : phone)) return reject(req, res, 401, 'unauthorized');
+    if (!authorized(req, next || pause || method === 'PUT' ? worker : phone)) return reject(req, res, 401, 'unauthorized');
     prune();
+    if (pause) {
+      if (waiting) waiting.finish();
+      lastPoll = -Infinity;
+      if (active?.state === 'queued') active = null;
+      return reply(res, 204);
+    }
     if (next) return poll(res);
     if (status) return reply(res, 200, { online: online(), busy: !!active || uploading });
     const job = find(id);

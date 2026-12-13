@@ -24,7 +24,7 @@ ASSETS = ['index.html', 'app.js', 'color.mjs', 'recommendations.mjs', 'style.css
 WARDROBE_FILES = [
     'index.html', 'app.js', 'domain.js', 'samples.js', 'styles.css', 'icon.svg',
     'fashion.css', 'details.css', 'styling.css', 'styling.js', 'gallery-data.js', 'references.js', 'recommend.js', 'photo-color.js', 'weather.js',
-    'shopping.js', 'shopping.css', 'measurements.js',
+    'shopping.js', 'shopping.css', 'measurements.js', 'tryon.js', 'tryon.css', 'tryon-transport.js',
     'background-removal.js', 'background-worker.js', 'background-math.js', 'photo-flow.js',
     'models/u2netp.onnx',
     'vendor/ort/ort.wasm.min.mjs',

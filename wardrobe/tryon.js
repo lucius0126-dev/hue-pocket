@@ -1,0 +1,248 @@
+import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js';
+import { productImage } from './gallery-data.js';
+
+const PAIR='wardrobe.tryon.key.v1', RECENT='wardrobe.tryon.latest.v1';
+const read = key=>{try{return localStorage.getItem(key)||'';}catch{return '';}};
+const write=(key,value)=>{
+  try{if(value)localStorage.setItem(key,value);else localStorage.removeItem(key);}
+  catch{throw Error('storage');}
+};
+const latest=()=>{const [id,time]=read(RECENT).split('.');return /^[0-9a-f]{32}$/.test(id)&&Number(time)>Date.now()-1200000?id:'';};
+const errors={
+  auth:'配對碼無效。請用手機相機重新掃描筆電上的配對碼。',
+  offline:'電腦離線或已暫停。請確認筆電已喚醒、連網，並開啟桌面的「啟動或恢復」。',
+  busy:'電腦正在處理另一套穿搭，請稍後再試。',
+  missing:'這次試穿已過期或中斷。請回到穿搭重新生成。',
+  large:'照片總容量過大，請減少單品或改用較小的照片。',
+  count:'請選擇 1 到 8 件單品。',
+  image:'無法讀取照片，請換一張 JPG、PNG 或 WebP 照片。',
+  profile:'找不到筆電的人像，請先選示範模特兒。',
+  product:'有商品照片暫時無法取得，請稍後重試或更換單品。',
+  paused:'電腦已暫停接收試穿，請先恢復。',
+  clock:'手機與筆電時間不同步，請開啟自動校時。',
+  storage:'無法儲存配對資訊，請允許瀏覽器使用網站儲存空間。',
+  render:'電腦生成失敗。請關閉占用顯示卡的程式後重試。',
+  network:'連線中斷，請稍後重試。已送出的任務可在「試穿設定與結果」找回。'
+};
+const dialog=document.createElement('dialog');
+dialog.id='wear-preview';
+dialog.setAttribute('aria-labelledby','wear-title');
+const find=s=>dialog.querySelector(s);
+let view=0, items=[], session=null, timer, selected='profile', upload='', variant=0, pending='';
+function message(text,type=''){
+  const box=find('.wear-status');
+  if(box){box.textContent=text;box.dataset.kind=type;}
+}
+function error(e){message(errors[e.message]||errors.network,'error');}
+function reset(){
+  view++;clearTimeout(timer);
+  dialog.replaceChildren();
+}
+function draw(title,html){
+  reset();
+  dialog.innerHTML=`<header><h2 id="wear-title">${title}</h2><button type="button" class="wear-x" aria-label="關閉試穿">×</button></header><div class="wear-body">${html}</div>`;
+  find('.wear-x').onclick=()=>dialog.close();
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+  return view;
+}
+const statusBox='<div class="wear-status" role="status" aria-live="polite"></div>';
+const button=(id,name,primary=false)=>`<button class="wear-btn ${primary?'wear-go':''}" type="button" id="wear-${id}">${name}</button>`;
+const action=(id,cb)=>{const b=find('#wear-'+id);if(b)b.onclick=cb;};
+function checkStatus(v,client){
+  message('正在連線到試穿電腦…','waiting');
+  client.status().then(s=>{
+    if(view!==v)return;
+    message(!s.online?errors.offline:s.busy?errors.busy:'電腦已連線，可以試穿。',s.online&&!s.busy?'online':'error');
+    if(!s.online||s.busy)timer=setTimeout(()=>checkStatus(v,client),12000);
+  }).catch(e=>{if(view===v)error(e);});
+}
+function pair(code=''){
+  const v=draw('配對試穿電腦',`
+    <p>在筆電桌面開啟「隨身衣櫥試穿」資料夾，點「手機配對」。用手機相機掃描 QR Code，或在下方貼上配對碼。</p>
+    <label>私人配對碼<input id="wear-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上配對碼"></label>
+    <p class="wear-small">只配對自己的電腦。此瀏覽器會記住金鑰，請勿在共用裝置上配對。</p>
+    ${statusBox}${button('pair','確認配對',true)}`);
+  const input=find('#wear-key');
+  input.value=code;
+  action('pair',async()=>{
+    const key=input.value.trim();
+    find('#wear-pair').disabled=true;
+    message('正在確認配對，首次連線可能需要約一分鐘…','waiting');
+    try{
+      const client=await connect(key);
+      await client.status();
+      if(view!==v)return;
+      if(read(PAIR)!==key)write(RECENT,'');
+      write(PAIR,key);session=client;
+      items.length?choose():settings(true);
+    }catch(e){if(view===v){error(e);find('#wear-pair').disabled=false;}}
+  });
+  if(code && !read(PAIR))find('#wear-pair').click();
+}
+function settings(paired=false){
+  const v=draw(paired?'配對完成':'試穿設定與結果',`
+    ${statusBox}
+    ${latest()?button('latest','查看最近一次試穿',true):''}
+    <p>在「推薦」、「選品」的搭配或「試搭」點試穿。試穿時請讓電腦保持登入、連網且不休眠。</p>
+    <p class="wear-small">任務與圖片加密傳送。結果在中繼暫存最多 15 分鐘，請及時儲存。電腦桌面的「隨身衣櫥試穿」可暫停或恢復接收。</p>
+    ${paired?button('browse','看穿搭推薦',true):button('refresh','重新檢查連線')}
+    ${button('forget','解除這台手機的配對')}`);
+  action('refresh',()=>settings());
+  action('browse',()=>{dialog.close();location.hash='styling';});
+  action('latest',()=>watch(latest()));
+  action('forget',()=>{
+    if(!confirm('從這個瀏覽器移除配對金鑰與試穿紀錄？'))return;
+    write(PAIR,'');write(RECENT,'');session=null;dialog.close();
+  });
+  checkStatus(v,session);
+}
+function choose(){
+  const v=draw('整套試穿',`
+    <div id="wear-strip"></div>
+    <label>模特兒<select id="wear-person">
+      <option value="profile">筆電上的專屬模特兒</option>
+      <option value="sample">示範模特兒</option>
+      <option value="photo">這次使用其他照片</option>
+    </select></label>
+    <div id="wear-upload" hidden>
+      <p class="wear-small">請用本人或已取得同意的成人照片。光線均勻、臉部清楚、全身入鏡效果較好。</p>
+      <input type="file" id="wear-file" accept="image/*" aria-label="選擇模特兒照片">
+      <img id="wear-thumb" hidden alt="本次參考人像">
+    </div>
+    <p class="wear-small" id="wear-help"></p>
+    ${statusBox}${button('start','生成試穿照',true)}
+    <div class="wear-row">${latest()?button('latest','上次試穿'):''}${button('connect','試穿設定')}</div>`);
+  for(const item of items){
+    const img=new Image();img.alt=item.category;img.title=item.name;img.referrerPolicy='no-referrer';
+    img.src=productImage(item.image||'');find('#wear-strip').append(img);
+  }
+  const model=find('#wear-person'),file=find('#wear-file');
+  model.value=selected;
+  function showModel(){
+    selected=model.value;
+    const custom=selected==='photo';
+    find('#wear-upload').hidden=!custom;
+    find('#wear-thumb').hidden=!upload;
+    if(upload)find('#wear-thumb').src=upload;
+    find('#wear-start').disabled=custom&&!upload;
+    find('#wear-help').textContent=(selected==='profile'?'專屬人像保留在筆電。':custom?'本次人像只用於這次試穿。':'')+'單品和自選照片會加密傳給配對電腦。試穿僅供搭配參考，尺寸與細節以實物為準。';
+  }
+  model.onchange=showModel;showModel();
+  file.onchange=async()=>{
+    const item=file.files[0];if(!item)return;
+    upload='';showModel();file.disabled=true;
+    try{const data=await modelPhoto(item);if(view===v)upload=data;}
+    catch(e){if(view===v){error(e);file.value='';}}
+    finally{if(view===v){file.disabled=false;showModel();}}
+  };
+  action('start',()=>submit());
+  action('latest',()=>watch(latest()));
+  action('connect',()=>settings());
+  checkStatus(v,session);
+}
+
+function waiting(){
+  const v=draw('試穿進度',`${statusBox}
+    <p>筆電生成一套通常需要約 30 秒。下載商品與連線還需一些時間。</p>
+    <p class="wear-small">可以先關閉視窗，在「設定」的「試穿設定與結果」查看進度。生成後請在 15 分鐘內儲存。</p>
+    ${button('back','先關閉視窗')}`);
+  action('back',()=>dialog.close());
+  return v;
+}
+function failure(e){
+  draw('試穿未完成',statusBox+button('back',items.length?'回到試穿':'回到設定',true)+button('repair','重新配對'));
+  error(e);
+  action('back',()=>items.length?choose():settings());action('repair',()=>pair());
+}
+async function submit(){
+  if(pending){message('正在傳送上一套穿搭，請稍候。','waiting');return;}
+  const id=jobId(),v=waiting(),client=session;
+  const prior=read(RECENT);
+  const hold=e=>e.preventDefault();
+  dialog.addEventListener('cancel',hold);
+  find('.wear-x').disabled=true;
+  find('#wear-back').disabled=true;
+  find('.wear-small').textContent='請等電腦接收這套穿搭後再關閉視窗。';
+  const request={preset:selected,variant};
+  if(selected==='photo')request.model=upload;
+  pending=id;
+  message('正在準備照片…','waiting');
+  try{
+    request.items=await outfit(items);
+    if(v!==view)return;
+    const s=await client.status();
+    if(v!==view)return;
+    if(!s.online)throw Error('offline');
+    if(s.busy)throw Error('busy');
+    message('正在加密並傳給電腦…','waiting');
+    write(RECENT,id+'.'+Date.now());
+    await client.send(id,request);
+    if(v===view)watch(id);
+  }catch(e){
+    if(['offline','busy','large','auth'].includes(e.message)&&latest()===id)write(RECENT,prior);
+    if(v===view)failure(e);
+  }finally{pending='';dialog.removeEventListener('cancel',hold);}
+}
+function watch(id){
+  if(!id)return settings();
+  const v=waiting(),client=session;
+  let retry=0;
+  message('正在讀取試穿進度…','waiting');
+  async function poll(){
+    if(v!==view)return;
+    try{
+      const result=await client.read(id);
+      if(v!==view)return;
+      if(result.error){if(latest()===id)write(RECENT,'');return failure(Error(result.error));}
+      if(result.state==='done')return done(id,result);
+      retry=0;
+      message(result.state==='queued'?'已送出，等待電腦接收…':'筆電正在生成整套穿搭…','waiting');
+    }catch(e){
+      if(v!==view)return;
+      if(e.message==='missing'&&pending!==id&&latest()===id)write(RECENT,'');
+      if(['auth','missing'].includes(e.message)||++retry>=5)return failure(e);
+      message('網路不穩定，正在重新連線…','waiting');
+    }
+    timer=setTimeout(poll,retry?4500:2400);
+  }
+  poll();
+}
+function done(id,result){
+  const v=draw('試穿結果',`
+    <img id="wear-result" alt="AI 全身穿搭試穿照">
+    <p class="wear-small">AI 試穿示意 · 電腦處理 ${Number(result.seconds)||0} 秒。長按圖片或點下方按鈕儲存，結果最多保留 15 分鐘。</p>
+    <a id="wear-save" class="wear-btn wear-go" download="wardrobe-tryon.jpg">儲存試穿照</a>
+    <div class="wear-row">${items.length?button('again','回到試穿'):''}${button('remove','刪除結果')}</div>${statusBox}`);
+  find('#wear-result').src=result.image;find('#wear-save').href=result.image;
+  action('again',()=>{variant=variant?0:1;choose();});
+  action('remove',async()=>{
+    try{await session.discard(id);if(latest()===id)write(RECENT,'');
+      if(view===v)items.length?choose():settings();
+    }catch(e){if(view===v)error(e);}
+  });
+}
+async function open(list){
+  items=list;variant=0;selected='profile';upload='';
+  const key=read(PAIR);
+  if(!key)return pair();
+  try{
+    session=await connect(key);
+    if(items.length>8)return failure(Error('count'));
+    items.length?choose():settings();
+  }catch{pair();}
+}
+export function openTryOn(list){return open(list.filter(Boolean));}
+export function openTryOnSettings(){return open([]);}
+export function initTryOn(){
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>{if(!dialog.open){reset();upload='';items=[];session=null;}});
+  function handlePair(){
+    if(!location.hash.startsWith('#tryon-pair='))return;
+    const code=location.hash.slice('#tryon-pair='.length);
+    history.replaceState(null,'',location.pathname+'#styling');
+    items=[];pair(/^[\w-]{43}$/.test(code)?code:'');
+  }
+  handlePair();
+  window.addEventListener('hashchange',handlePair);
+}

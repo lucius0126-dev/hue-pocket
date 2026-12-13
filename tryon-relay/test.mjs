@@ -15,6 +15,18 @@ const path = n => '/v1/jobs/' + key(n);
 const packet = randomBytes(129);
 const answer = randomBytes(513);
 
+test('only the worker can pause intake and resume by polling', async t => {
+  const f = await fixture(t);
+  await f.next();
+  assert.equal((await f.call('/v1/next',phone,'DELETE')).status,401);
+  assert.equal((await f.status()).online,true);
+  assert.equal((await f.call('/v1/next',worker,'DELETE')).status,204);
+  assert.equal((await f.status()).online,false);
+  assert.equal((await f.submit(1)).status,503);
+  await f.next();
+  assert.equal((await f.status()).online,true);
+});
+
 async function fixture(t, pollMs = 12) {
   let clock = 0;
   const server = createRelay({ env, now: () => clock, pollMs });

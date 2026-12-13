@@ -210,3 +210,18 @@ body[data-page=closet] .main { padding-top:0; }
   .studio-layout.has-items .studio-board { grid-row:1; }
   .studio-layout.has-items .studio-library { grid-row:2; }
 }
+
+.look-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.look-actions .button { flex:1 0 auto; padding-inline:10px; gap:6px; }
+.look-actions .button, .pair [data-action="tryon-product"], .outfit-actions .button { min-height:44px; }
+.pair [data-action="tryon-product"] { padding-inline:24px; }
+.studio-board [data-action="tryon-studio"] { margin-bottom:18px; }
+.settings-body [data-action="tryon-settings"] { margin-bottom:10px; }
+.outfit-actions { align-items:center; container-type:inline-size; }
+.outfit-actions .button { white-space:nowrap; padding-inline:8px; gap:6px; }
+@container (max-width:285px) {
+  .outfit-actions [data-action="tryon-saved"] { flex-basis:100%; }
+}
+@media(max-width:760px) {
+  .pair [data-action="tryon-product"] { width:100%; }
+}

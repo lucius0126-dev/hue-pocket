@@ -75,8 +75,10 @@ const matches=(p,filters)=>
   (!filters.category||filters.category===p.category) &&
   (!filters.budget||p.price>0 && p.currency==='TWD' && p.price<=Number(filters.budget) && p.availability!=='soldout');
 
-export function createShop({esc,render,openModal,getCloset,getOptions}) {
+export function createShop({esc,icon,render,openModal,getCloset,getOptions,openTryOn}) {
   let status='idle',items=[],updated,limit=batch,pairState;
+  // Keep the displayed outfits intact as product availability changes.
+  let suggestions=[];
   const failed=new Set();
   const filters={group:'',brand:'',category:'',budget:'',sort:''};
   function refresh() {
@@ -189,14 +191,16 @@ export function createShop({esc,render,openModal,getCloset,getOptions}) {
     return `<section class="pair">
       <header><h3>${String(index+1).padStart(2,'0')}　${esc(look.style)}</h3><span>${amount}</span></header>
       <div class="pair-cards">${look.items.map(i=>lookCard(i,anchor)).join('')}</div>
-      <p>${esc(look.reason)}${look.warning?' '+esc(look.warning):''}</p></section>`;
+      <p>${esc(look.reason)}${look.warning?' '+esc(look.warning):''}</p>
+      <button type="button" class="button primary small" data-action="tryon-product" data-value="${index}" aria-haspopup="dialog" aria-label="試穿第 ${index+1} 套 ${esc(look.style)}">${icon('tryon')} 試穿</button>
+    </section>`;
   }
   function showPair(keep=false) {
     const {index,scope,budget}=pairState;
     const anchor=items[index];if(!anchor)return;
     const opts=getOptions();
     const pool=items.filter(i=>i.id===anchor.id||!failed.has(i.image));
-    const suggestions=productLooks(pool,anchor,{...pairState,closet:getCloset(),weather:opts.weather,mode:opts.mode}).slice(0,3);
+    suggestions=productLooks(pool,anchor,{...pairState,closet:getCloset(),weather:opts.weather,mode:opts.mode}).slice(0,3);
     const select=(key,title,values)=>`<label class="fit-select">${title}<select data-pair="${key}" aria-label="${title}">
       ${values.map(([k,v])=>`<option value="${esc(k)}" ${pairState[key]===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
     const body=`<div class="modal-body">
@@ -225,6 +229,7 @@ export function createShop({esc,render,openModal,getCloset,getOptions}) {
     document.querySelector(`[data-pair="${key}"]`)?.focus({preventScroll:true});
   }
   function act({action,value}) {
+    if(action==='tryon-product' && suggestions[value])return openTryOn(suggestions[value].items);
     if(action==='retry-products') {status='idle';refresh();}
     if(action==='shop-group'){limit=batch;Object.assign(filters,{group:value,brand:'',category:'',budget:'',sort:''});refresh();}
     if(action==='shop-more'){

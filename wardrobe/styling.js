@@ -11,7 +11,7 @@ const countOf=cat=>CATALOG.filter(i=>i.category===cat).length;
 const brandName=b=>b==='COMMON UNIQUE'?'COMMON UNIQUE（韓國）':b;
 const sourceLabel=i=>i.source==='user'?'我的衣櫥':'範例';
 
-export function createStyling({esc,icon,render,route,trial}) {
+export function createStyling({esc,icon,render,route,trial,openTryOn}) {
   const options = {style:'不限風格',season:'不限季節',mode:PALETTES[0],anchorId:'',page:0,ownOnly:false,weather:null};
   let category='全部', brand='', showStyle='不限風格', city='', error='', loading=false, request=0;
   let current=[], screen='styling';
@@ -65,7 +65,10 @@ export function createStyling({esc,icon,render,route,trial}) {
         <details><summary>單品與款式參考 · ${items.length}</summary>
           ${items.map(i=>`<div class="look-row"><div>${swatch(i)} ${esc(i.name)}<small> · ${sourceLabel(i)}</small>${reference(i)}</div><button class="button ghost small" data-action="inspire" data-id="${esc(i.id)}">換搭</button></div>`).join('')}
           ${owned!==items.length?'<small>範例為 AI 生成試搭圖，實際款式與顏色請見品牌官網。</small>':''}</details>
-        <button class="button secondary small" data-action="try-look" data-value="${n}">帶到工作室試搭 ${icon('chevron')}</button>
+        <div class="look-actions">
+          <button type="button" class="button primary small" data-action="tryon-look" data-value="${n}" aria-haspopup="dialog" aria-label="試穿 ${esc(title)}">${icon('tryon')} 試穿</button>
+          <button type="button" class="button secondary small" data-action="try-look" data-value="${n}">帶到工作室試搭 ${icon('chevron')}</button>
+        </div>
       </div></article>`;
   }
 
@@ -81,7 +84,7 @@ export function createStyling({esc,icon,render,route,trial}) {
           ${select('city','或選縣市',[['','選擇縣市'],...CITIES],city)}
           ${w||loading?'<button class="button ghost small" data-action="clear-weather">取消天氣篩選</button>':''}</div>
       </div>
-      <p class="forecast-caption">${w?`${esc(w.time.replace('T',' '))} · ${city?'市區代表點':'約略位置'} · 天氣資料來自 <a target="_blank" rel="noreferrer" href="https://open-meteo.com/">Open-Meteo</a>（<a target="_blank" rel="noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>），數值已取整，建議由衣櫥整理。`:'定位會將約略座標傳給 Open-Meteo 查天氣。衣櫥不儲存位置，照片只在裝置內處理。'}</p>
+      <p class="forecast-caption">${w?`${esc(w.time.replace('T',' '))} · ${city?'市區代表點':'約略位置'} · 天氣資料來自 <a target="_blank" rel="noreferrer" href="https://open-meteo.com/">Open-Meteo</a>（<a target="_blank" rel="noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>），數值已取整，建議由衣櫥整理。`:'定位會將約略座標傳給 Open-Meteo 查天氣。衣櫥不儲存位置。'}</p>
     </section>`;
   }
 
@@ -152,6 +155,7 @@ export function createStyling({esc,icon,render,route,trial}) {
         go('styling'); return;
       case 'refresh-looks': options.page++; break;
       case 'try-look': if(current[value]) trial(current[value]); return;
+      case 'tryon-look': if(current[value]) return openTryOn(current[value].items); return;
       case 'allow-gallery': options.ownOnly=false; options.page=0; break;
       case 'clear-anchor': options.anchorId=''; options.page=0; break;
       case 'locate': forecast(''); return;
