@@ -1,5 +1,6 @@
 import { createShop } from './shopping.js?v=tryon1';
-import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=fit2';
+import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=studio1';
+import { initStudioGallery } from './studio-gallery.js';
 import { measurementsDialog, storeMeasurements } from './measurements.js';
 import { productImage } from './gallery-data.js';
 import { createStyling } from './styling.js?v=tryon1';
@@ -248,7 +249,7 @@ function scheduleModal(outfitId='') {
 function settingsModal() {
   openModal('備份與設定',`<div class="modal-body settings-body">
     <section><button type="button" class="button primary" data-action="tryon-settings" aria-haspopup="dialog">${icon('tryon')} 試穿設定與結果</button>
-      <p class="form-hint">配對試穿電腦、查看進度與結果。送出試穿時，選用的單品和模特兒照片會傳至配對電腦。</p></section>
+      <p class="form-hint">棚拍模特兒免配對。查看最近的試穿結果，或管理私人試穿的電腦配對。</p></section>
     <section><button class="button secondary" data-action="measures">我的尺寸（選填）</button></section><section><h3>資料儲存方式</h3><p>衣物照片、穿搭及日曆都儲存在目前的瀏覽器。更換裝置、網址或瀏覽器時，請先匯出，再到另一邊匯入。</p><p>清除網站資料或使用無痕模式，可能讓資料消失。建議定期保存備份檔。</p></section><section><h3>匯出與匯入</h3><p>備份包含衣物照片、單品、穿搭與日曆紀錄，不含試穿結果與配對資料。</p><div class="settings-actions"><button class="button primary" data-action="export">${icon('download')} 匯出備份</button><button class="button secondary" data-action="import">匯入備份</button></div><p class="form-hint">匯入會取代目前資料，匯入前會再確認。</p></section><section><h3>示範資料</h3><p>加入寫實示範單品與三套穿搭，不會移除自己的資料。</p><button class="button secondary" data-action="add-demo">加入示範單品</button></section><p class="form-hint"><a href="./THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">開源授權與去背工具來源</a></p><p class="version-label">隨身衣櫥</p></div>`);
 }
 function exportBackup() {
@@ -396,6 +397,7 @@ document.addEventListener('submit', async event => {
 modal.addEventListener('cancel',()=>cancelPhotoJob());
 modal.addEventListener('click',event=> {if(event.target===modal){const r=modal.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closePhotoModal();}});
 initTryOn();
+initStudioGallery();
 window.addEventListener('hashchange',setRoute);
 async function start() {
   try {state=await loadState();if(!state){state=createDemoState();await saveState(state);}storageReady=true;setRoute();}

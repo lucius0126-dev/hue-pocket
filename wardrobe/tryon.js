@@ -1,4 +1,5 @@
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=fit2';
+import { createPublicClient, latestPublic } from './public-tryon.js';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js';
 import { productImage } from './gallery-data.js';
 
@@ -10,6 +11,7 @@ const write=(key,value)=>{
 };
 const latest=()=>{const [id,time]=read(RECENT).split('.');return /^[0-9a-f]{32}$/.test(id)&&Number(time)>Date.now()-1200000?id:'';};
 const errors={
+  limit:'目前試穿次數已達上限，請稍後再試。',
   unavailable:'此瀏覽器或通行密鑰尚未支援加密解鎖。請使用新版 Safari 或 Chrome 及支援 PRF 的通行密鑰。',
   cancelled:'已取消系統驗證，配對設定沒有變更。',
   unlock:'無法解鎖，請選擇配對時建立的通行密鑰。更換裝置時請用筆電重新配對。',
@@ -34,11 +36,15 @@ dialog.id='wear-preview';
 dialog.setAttribute('aria-labelledby','wear-title');
 const find=s=>dialog.querySelector(s);
 let view=0, items=[], session=null, timer, selected='profile', upload='', variant=0, pending='';
+let guest=false;
 function message(text,type=''){
   const box=find('.wear-status');
   if(box){box.textContent=text;box.dataset.kind=type;}
 }
-function error(e){message(errors[e.message]||errors.network,'error');}
+function error(e){
+  const publicText={offline:'試穿電腦目前離線，請稍後再試。',auth:'找不到這次試穿的存取資料。請重新送出穿搭。',render:'這次生成未完成，請稍後重試。',clock:'請確認你的裝置使用自動校時。',storage:'請允許此網站儲存試穿紀錄。'};
+  message((guest&&publicText[e.message])||errors[e.message]||errors.network,'error');
+}
 function reset(){
   view++;clearTimeout(timer);
   dialog.replaceChildren();
@@ -58,11 +64,13 @@ function checkStatus(v,client){
   message('正在連線到試穿電腦…','waiting');
   client.status().then(s=>{
     if(view!==v)return;
-    message(!s.online?errors.offline:s.busy?errors.busy:'電腦已連線，可以試穿。',s.online&&!s.busy?'online':'error');
+    if(!s.online)error(Error('offline'));
+    else message(s.busy?errors.busy:'電腦已連線，可以試穿。',s.busy?'error':'online');
     if(!s.online||s.busy)timer=setTimeout(()=>checkStatus(v,client),12000);
   }).catch(e=>{if(view===v)error(e);});
 }
 function pair(code=''){
+  guest=false;
   if(isLocked(read(PAIR)))return locked();
   const v=draw('配對試穿電腦',`
     <p>在筆電桌面開啟「隨身衣櫥試穿」資料夾，點「手機配對」。用手機相機掃描 QR Code，或在下方貼上配對碼。</p>
@@ -156,6 +164,7 @@ function settings(paired=false){
   checkStatus(v,session);
 }
 function choose(){
+  if(guest)return studioPage();
   const v=draw('整套試穿',`
     <div id="wear-strip"></div>
     <label>模特兒<select id="wear-person">
@@ -200,6 +209,34 @@ function choose(){
   checkStatus(v,session);
 }
 
+function studioPage(){
+  guest=true;selected='studio';upload='';
+  session=createPublicClient();
+  const hasItems=items.length>0;
+  const v=draw(hasItems?'整套試穿':'試穿設定與結果',`
+    <div class="wear-model">
+      <img src="./assets/studio/front-head.webp" alt="試穿模特兒正面照">
+      <div><strong>棚拍模特兒</strong>
+      <p class="wear-small">${hasItems?'將這套穿搭合成為正面全身照。':'公開模特兒免配對。試穿結果只在送出任務的瀏覽器提供。'}</p></div>
+    </div>
+    ${hasItems?'<div id="wear-strip"></div>':''}
+    ${statusBox}
+    ${hasItems?'<p class="wear-small">選用的單品會加密傳到站方的試穿電腦處理。請勿選入私人或敏感照片。結果最多保留 15 分鐘。</p>':''}
+    ${hasItems?button('start','生成試穿照',true):''}
+    ${latestPublic()?button('public-result','上次試穿結果',!hasItems):''}
+    ${!hasItems?button('looks','選穿搭試穿',!latestPublic()):''}
+    ${button('private',hasItems?'使用私人模特兒':'私人試穿與電腦配對')}`);
+  for(const item of items){
+    const img=new Image();img.alt=item.category;img.title=item.name;img.referrerPolicy='no-referrer';
+    img.src=productImage(item.image||'');find('#wear-strip').append(img);
+  }
+  action('private',()=>open(items));
+  action('looks',()=>{dialog.close();location.hash='looks';});
+  action('public-result',()=>{const id=latestPublic();if(id)watch(id);else studioPage();});
+  action('start',()=>submit());
+  if(items.length>8){find('#wear-start').disabled=true;error(Error('count'));return;}
+  checkStatus(v,session);
+}
 function waiting(){
   const v=draw('試穿進度',`${statusBox}
     <p>筆電生成一套約需 30 至 60 秒。專屬模特兒會再處理臉部細節，下載商品與連線還需一些時間。</p>
@@ -209,6 +246,10 @@ function waiting(){
   return v;
 }
 function failure(e){
+  if(guest){
+    draw('試穿未完成',statusBox+button('back',items.length?'回到試穿':'回到設定',true));
+    error(e);action('back',studioPage);return;
+  }
   draw('試穿未完成',statusBox+button('back',items.length?'回到試穿':'回到設定',true)+button('repair','重新配對'));
   error(e);
   action('back',()=>items.length?choose():settings());action('repair',()=>pair());
@@ -234,11 +275,11 @@ async function submit(){
     if(!s.online)throw Error('offline');
     if(s.busy)throw Error('busy');
     message('正在加密並傳給電腦…','waiting');
-    write(RECENT,id+'.'+Date.now());
+    if(!guest)write(RECENT,id+'.'+Date.now());
     await client.send(id,request);
     if(v===view)watch(id);
   }catch(e){
-    if(['offline','busy','large','auth'].includes(e.message)&&latest()===id)write(RECENT,prior);
+    if(!guest&&['offline','busy','large','auth'].includes(e.message)&&latest()===id)write(RECENT,prior);
     if(v===view)failure(e);
   }finally{pending='';dialog.removeEventListener('cancel',hold);}
 }
@@ -252,13 +293,13 @@ function watch(id){
     try{
       const result=await client.read(id);
       if(v!==view)return;
-      if(result.error){if(latest()===id)write(RECENT,'');return failure(Error(result.error));}
+      if(result.error){if(!guest&&latest()===id)write(RECENT,'');return failure(Error(result.error));}
       if(result.state==='done')return done(id,result);
       retry=0;
       message(result.state==='queued'?'已送出，等待電腦接收…':'筆電正在生成整套穿搭…','waiting');
     }catch(e){
       if(v!==view)return;
-      if(e.message==='missing'&&pending!==id&&latest()===id)write(RECENT,'');
+      if(!guest&&e.message==='missing'&&pending!==id&&latest()===id)write(RECENT,'');
       if(['auth','missing'].includes(e.message)||++retry>=5)return failure(e);
       message('網路不穩定，正在重新連線…','waiting');
     }
@@ -275,12 +316,13 @@ function done(id,result){
   find('#wear-result').src=result.image;find('#wear-save').href=result.image;
   action('again',()=>{variant=variant?0:1;choose();});
   action('remove',async()=>{
-    try{await session.discard(id);if(latest()===id)write(RECENT,'');
-      if(view===v)items.length?choose():settings();
+    try{await session.discard(id);if(!guest&&latest()===id)write(RECENT,'');
+      if(view===v)guest?studioPage():items.length?choose():settings();
     }catch(e){if(view===v)error(e);}
   });
 }
 async function open(list){
+  guest=false;
   items=list;variant=0;selected='profile';upload='';
   const key=read(PAIR);
   if(!key)return pair();
@@ -293,8 +335,8 @@ async function open(list){
     items.length?choose():settings();
   }catch{pair();}
 }
-export function openTryOn(list){return open(list.filter(Boolean));}
-export function openTryOnSettings(){return open([]);}
+export function openTryOn(list){items=list.filter(Boolean);variant=0;studioPage();}
+export function openTryOnSettings(){openTryOn([]);}
 export function initTryOn(){
   document.body.append(dialog);
   window.addEventListener('storage',e=>{

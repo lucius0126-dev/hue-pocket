@@ -1,0 +1,81 @@
+.head-tools .studio-entry {
+  display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;
+  color:var(--accent);font-size:14px;letter-spacing:.06em;white-space:nowrap
+}
+.studio-entry:hover {text-decoration:underline;text-underline-offset:5px}
+@media(max-width:760px){
+  .head-tools .studio-entry {font-size:13px;letter-spacing:0}
+}
+@media(max-width:430px){
+  .masthead .mast-inner {grid-template-columns:auto 1fr auto;column-gap:5px}
+  .masthead .back-hue {white-space:nowrap}
+}
+@media(max-width:340px){
+  .masthead .mast-inner {padding-inline:9px}
+  .masthead .wordmark {font-size:19px;letter-spacing:.07em}
+}
+body:has(#studio-gallery[open]) {overflow:hidden}
+#studio-gallery {
+  --gallery-height:min(92vh,940px);--gallery-height:min(92dvh,940px);
+  width:min(94vw,calc(var(--gallery-height)*.66 + 272px));max-width:980px;
+  max-height:var(--gallery-height);overflow:auto;overscroll-behavior:contain;
+  background:white;color:var(--ink);padding:0;margin:auto;border:0;border-radius:4px;
+  box-shadow:0 18px 66px #16121442
+}
+#studio-gallery::backdrop {background:rgb(21 19 18 / 60%)}
+#studio-gallery header {
+  display:flex;align-items:center;justify-content:space-between;padding:8px 11px 8px 24px;
+  border-bottom:1px solid var(--line)
+}
+#studio-heading {margin:0;font:600 21px/1.45 var(--serif);letter-spacing:.12em}
+#studio-gallery button {padding:0;min-height:44px;min-width:44px;background:none;border:0;border-radius:0}
+#studio-gallery .studio-dismiss {font:26px/1 Arial}
+#studio-gallery button:hover {color:var(--accent)}
+.studio-layout-photos {display:grid;grid-template-columns:minmax(0,1fr) 302px}
+.studio-photo {height:max(390px,calc(var(--gallery-height) - 62px));background:var(--paper)}
+.studio-photo img,.studio-thumbs img {display:block;width:100%;height:100%;object-fit:contain}
+.studio-controls {
+  padding:28px 23px;display:flex;flex-direction:column;justify-content:center;gap:20px;
+  min-width:0
+}
+.studio-selector {display:flex;align-items:center;justify-content:space-between}
+.studio-selector p {margin:0;font-size:15px;letter-spacing:.055em;font-variant-numeric:tabular-nums}
+.studio-selector button {font:28px/1 Georgia,serif}
+.studio-thumbs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#studio-gallery .studio-thumbs button {
+  position:relative;min-width:0;aspect-ratio:3/4;width:100%;overflow:hidden;
+  background:var(--paper);opacity:.72
+}
+#studio-gallery .studio-thumbs button:is(:hover,[aria-pressed=true]) {opacity:1}
+.studio-thumbs button[aria-pressed=true]::after {
+  content:'';position:absolute;inset:0;border:2px solid var(--accent);box-shadow:inset 0 0 0 2px white
+}
+.studio-choose {
+  color:white;display:flex;align-items:center;justify-content:center;gap:14px;
+  padding:10px 8px;min-height:48px;background:var(--ink);font-size:15px;letter-spacing:.08em
+}
+.studio-choose:hover {background:var(--accent);color:white}
+.studio-choose span {font:20px/1 Arial}
+@media(max-width:690px){
+  #studio-gallery {width:min(96vw,500px);--gallery-height:94vh;--gallery-height:94dvh;--thumb-height:clamp(52px,8vh,76px)}
+  #studio-gallery header {padding:3px 6px 3px 17px}
+  #studio-heading {font-size:18px}
+  .studio-layout-photos {grid-template-columns:minmax(0,1fr)}
+  .studio-photo {height:clamp(215px,calc(var(--gallery-height) - 165px - var(--thumb-height)),min(140vw,635px))}
+  .studio-controls {padding:0 12px 12px;gap:6px}
+  .studio-selector p {font-size:14px}
+  .studio-thumbs {grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  #studio-gallery .studio-thumbs button {aspect-ratio:auto;height:var(--thumb-height)}
+  .studio-choose {min-height:45px;padding:6px 8px}
+}
+@media(orientation:landscape) and (max-height:610px){
+  #studio-gallery {width:min(95vw,650px);--gallery-height:96vh;--gallery-height:96dvh}
+  #studio-gallery header {padding:0 7px 0 16px}
+  #studio-heading {font-size:18px}
+  .studio-layout-photos {grid-template-columns:minmax(0,1fr) 238px}
+  .studio-photo {height:max(226px,calc(var(--gallery-height) - 46px))}
+  .studio-controls {padding:6px 14px;gap:5px}
+  .studio-thumbs {grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  #studio-gallery .studio-thumbs button {aspect-ratio:auto;height:clamp(48px,15vh,80px)}
+  .studio-choose {min-height:44px;padding-block:5px}
+}

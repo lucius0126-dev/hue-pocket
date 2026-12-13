@@ -5,6 +5,10 @@
   font:15px/1.65 system-ui,"Microsoft JhengHei",sans-serif;text-align:left;
 }
 #wear-preview::backdrop{background:rgba(19,15,17,.55)}
+#wear-preview .wear-model{display:flex;align-items:center;gap:16px}
+#wear-preview .wear-model img{width:82px;height:102px;object-fit:cover;object-position:50% 20%;border-radius:5px}
+#wear-preview .wear-model strong{display:block;margin-bottom:4px;font-size:16px}
+#wear-preview #wear-private{border:0;color:#705f56;font-size:13px;text-decoration:underline;text-underline-offset:4px}
 body:has(#wear-preview[open]){overflow:hidden}
 #wear-preview > header {position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:10px 14px 10px 22px;background:#fff;border-bottom:1px solid #ede9e5}
 #wear-title {font-family:inherit;font-size:19px;color:#282322;margin:0;letter-spacing:.05em}

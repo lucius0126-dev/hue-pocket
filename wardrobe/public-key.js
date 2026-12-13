@@ -1,0 +1,2 @@
+// Public encryption key for this studio. It grants no access to the private queue.
+export const publicKeyJwk = {"kty":"RSA","n":"vVgLdST47etIz2J5_HC9SXFBjO189HylOPFkLi4g6UABX-eGa44ExWy2OFVIXVd2Uugux8F5iiHbXflqd1k5qyV_1F7sPwIQh2JKFkuXwqxlVhWMx7fqSl6f1uQ0E0_L9m8Pt78LDI4CJKt-J0HcSL7h9VFjMSP3ttR9aHGrt1VEEyc2dbuD9D8s6_RQN7k2tdd7Kjt9YxPVeq4Cy3XYlxr4Er2JyVte9PcApy3R5U1mbq19xOYDHujMC9LBMPvswOCfVtst9xJjpky-AR0GEVT5Otdqirpp5wqt0QficTUArXg41A3TZSrlMaxHljFn3s8kGHMiewJpoVbDS14uOQ","e":"AQAB","alg":"RSA-OAEP-256","ext":true};
