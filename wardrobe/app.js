@@ -1,5 +1,5 @@
 import { createShop } from './shopping.js?v=tryon1';
-import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=studio3';
+import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=cuts1';
 import { initStudioGallery } from './studio-gallery.js';
 import { measurementsDialog, storeMeasurements } from './measurements.js';
 import { productImage } from './gallery-data.js';

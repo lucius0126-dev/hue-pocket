@@ -1,5 +1,6 @@
-import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=fit2';
-import { createPublicClient, latestPublic } from './public-tryon.js';
+import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=cuts1';
+import { createPublicClient, latestPublic } from './public-tryon.js?v=cuts1';
+import { allowedKind, garmentKind } from './garment-kinds.js';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js?v=studio3';
 import { productImage } from './gallery-data.js';
 
@@ -163,6 +164,38 @@ function settings(paired=false){
   action('protect',()=>protect(read(PAIR),session,false));
   checkStatus(v,session);
 }
+const cuts=new Map([
+  ['下身',[['長裙','長裙'],['中長裙','中長裙'],['短裙','短裙'],['迷你裙','迷你裙'],['裙','裙子'],['褲','長褲'],['寬褲','寬褲'],['牛仔褲','牛仔褲'],['短褲','短褲']]],
+  ['外套',[['長袖外套','長袖外套'],['長袖毛絨外套','長袖毛絨外套'],['短袖外套','短袖外套'],['背心','無袖背心'],['長大衣','長大衣']]]
+]);
+function renderPieces(){
+  const strip=find('#wear-strip');
+  const fields=document.createElement('div');
+  fields.className='wear-cuts';
+  for(const item of items){
+    const img=new Image();img.alt=item.category;img.title=item.name;img.referrerPolicy='no-referrer';
+    img.src=productImage(item.image||'');strip.append(img);
+    const choices=cuts.get(item.category);
+    if(item.source!=='user'||!choices)continue;
+    const key=item.id?'wardrobe.cut.v1.'+item.id:'';
+    const inferred=garmentKind({category:item.category,name:item.name});
+    const stored=key&&read(key);
+    const preferred=allowedKind(item.category,stored);
+    const label=document.createElement('label'),select=document.createElement('select');
+    label.textContent=item.category+'款式';
+    select.title=item.name;
+    select.append(new Option('依照片判斷',''));
+    for(const [value,title] of choices)select.append(new Option(title,value));
+    select.value=item.tryonKind??(stored==='photo'?'':preferred||inferred||(item.category==='外套'?'長袖外套':''));
+    item.tryonKind=select.value;
+    select.onchange=()=>{
+      item.tryonKind=select.value;
+      if(key)try{write(key,select.value||'photo');}catch{/* Current selection still applies. */}
+    };
+    label.append(select);fields.append(label);
+  }
+  if(fields.childElementCount)strip.after(fields);
+}
 function choose(){
   if(guest)return studioPage();
   const v=draw('整套試穿',`
@@ -180,10 +213,7 @@ function choose(){
     <p class="wear-small" id="wear-help"></p>
     ${statusBox}${button('start','生成試穿照',true)}
     <div class="wear-row">${latest()?button('latest','上次試穿'):''}${button('connect','試穿設定')}</div>`);
-  for(const item of items){
-    const img=new Image();img.alt=item.category;img.title=item.name;img.referrerPolicy='no-referrer';
-    img.src=productImage(item.image||'');find('#wear-strip').append(img);
-  }
+  renderPieces();
   const model=find('#wear-person'),file=find('#wear-file');
   model.value=selected;
   function showModel(){
@@ -226,10 +256,7 @@ function studioPage(){
     ${latestPublic()?button('public-result','上次試穿結果',!hasItems):''}
     ${!hasItems?button('looks','選穿搭試穿',!latestPublic()):''}
     ${button('private',hasItems?'使用私人模特兒':'私人試穿配對')}`);
-  for(const item of items){
-    const img=new Image();img.alt=item.category;img.title=item.name;img.referrerPolicy='no-referrer';
-    img.src=productImage(item.image||'');find('#wear-strip').append(img);
-  }
+  if(hasItems)renderPieces();
   action('private',()=>open(items));
   action('looks',()=>{dialog.close();location.hash='looks';});
   action('public-result',()=>{const id=latestPublic();if(id)watch(id);else studioPage();});
@@ -330,7 +357,7 @@ async function open(list){
     items.length?choose():settings();
   }catch{pair();}
 }
-export function openTryOn(list){items=list.filter(Boolean);variant=0;studioPage();}
+export function openTryOn(list){items=list.filter(Boolean).map(item=>({...item}));variant=0;studioPage();}
 export function openTryOnSettings(){openTryOn([]);}
 export function initTryOn(){
   document.body.append(dialog);

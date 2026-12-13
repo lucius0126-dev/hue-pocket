@@ -30,6 +30,9 @@ body:has(#wear-preview[open]){overflow:hidden}
 #wear-preview .wear-row{display:flex;gap:9px;flex-wrap:wrap}
 #wear-preview .wear-row>*{flex:1 1 110px}
 #wear-strip{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px}
+#wear-preview .wear-cuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px}
+#wear-preview .wear-cuts label{font-size:13px;color:#5a4d46;min-width:0}
+#wear-preview .wear-cuts select{margin-top:4px;color:#252321;padding-inline:8px}
 #wear-strip img{width:clamp(54px,18vw,80px);height:90px;object-fit:contain;background:#f8f6f4;flex:none;font-size:12px}
 #wear-result{width:100%;height:auto;max-height:54vh;max-height:54dvh;object-fit:contain;background:#f7f5f2}
 #wear-thumb{height:115px;max-width:100%;object-fit:contain;margin:10px auto 0}

@@ -1,4 +1,5 @@
 import { productImage } from './gallery-data.js';
+import { garmentKind } from './garment-kinds.js';
 
 const endpoint = 'https://bidezato-wardrobe-tryon.onrender.com/v1';
 const utf8 = s => new TextEncoder().encode(s);
@@ -40,10 +41,7 @@ export async function outfit(items) {
     }
     const src=productImage(item.image || '');
     if(!/^(?:\.\/assets\/|data:image\/(?:jpeg|png|webp);base64,)/.test(src))throw Error('image');
-    // Share only the type needed to distinguish garments in this category.
-    // Personal labels, notes and wardrobe identifiers stay in the browser.
-    const kind=item.category==='下身' ? String(item.name||'').match(/短裙|迷你裙|長裙|裙|短褲|牛仔褲|褲/)?.[0] : undefined;
-    result.push({category:item.category,name:kind,image:await photo(src,736)});
+    result.push({category:item.category,name:garmentKind(item),image:await photo(src,736)});
   }
   return result;
 }

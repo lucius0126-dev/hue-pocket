@@ -1,4 +1,5 @@
 import { publicKeyJwk } from './public-key.js';
+import { allowedKind } from './garment-kinds.js';
 
 const url='https://bidezato-wardrobe-tryon.onrender.com/v1/public';
 const store='wardrobe.public.tryon.v1',ttl=20*60*1000;
@@ -60,8 +61,7 @@ async function packet(record,obj){
   if(!Array.isArray(obj?.items)||obj.items.length<1||obj.items.length>8)throw Error('count');
   const items=obj.items.map(i=>{
     if(i.url)return {url:i.url};
-    const name=i.category==='下身'&&/^(短裙|迷你裙|長裙|裙|短褲|牛仔褲|褲)$/.test(i.name)?i.name:undefined;
-    return {category:i.category,name,image:i.image};
+    return {category:i.category,name:allowedKind(i.category,i.name),image:i.image};
   });
   const plain=utf8(JSON.stringify({preset:'studio',created:Date.now(),variant:obj.variant===1?1:0,items}));
   if(plain.byteLength>8*1024*1024-256-12-16)throw Error('large');

@@ -53,7 +53,11 @@ test('public studio uses a short-lived job capability and a separate wrapped ima
       const payload=JSON.parse(Buffer.from(request).toString());
       assert.deepEqual(Object.keys(payload).sort(),['created','items','preset','variant']);
       assert.ok(payload.preset==='studio' && payload.variant===1 && Math.abs(payload.created-Date.now())<30000);
-      assert.deepEqual(payload.items,[{category:'下身',name:'短裙',image},{url:'https://example.com/skirt'}]);
+      assert.deepEqual(payload.items,[
+        {category:'下身',name:'短裙',image},{url:'https://example.com/skirt'},
+        {category:'外套',name:'長袖毛絨外套',image},{category:'下身',name:'中長裙',image},
+        {category:'外套',image},{category:'下身',image},
+      ]);
       const iv=randomBytes(12);
       const ciphertext=await crypto.subtle.encrypt(cryptoParams(iv,'result',id),key,Buffer.from(JSON.stringify({image,seconds:28})));
       reply=Buffer.concat([iv,Buffer.from(ciphertext)]);
@@ -69,7 +73,9 @@ test('public studio uses a short-lived job capability and a separate wrapped ima
   const client=createPublicClient();
   assert.equal((await client.status()).online,true);
   const input={preset:'profile',model:image,variant:1,items:[
-    {category:'下身',name:'短裙',image,note:'ignored'},{url:'https://example.com/skirt',image}
+    {category:'下身',name:'短裙',image,note:'ignored'},{url:'https://example.com/skirt',image},
+    {category:'外套',name:'長袖毛絨外套',image},{category:'下身',name:'中長裙',image},
+    {category:'外套',name:'私人姓名的長袖外套',image},{category:'下身',name:'背心',image}
   ]};
   await client.send(id,input);
   assert.equal(latestPublic(),id);
