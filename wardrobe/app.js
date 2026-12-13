@@ -260,7 +260,10 @@ document.addEventListener('click', async event => {
   const el=event.target.closest('[data-action]');if(!el)return;
   const {action,id,value,date}=el.dataset;
   if(['shop-group','retry-products','match-product','shop-more','shop-look','tryon-product'].includes(action))return shop.act(el.dataset);
-  if(action==='tryon-settings')return openTryOnSettings();
+  if(action==='tryon-settings'){
+    modal.close();
+    return openTryOnSettings();
+  }
   if(action==='tryon-studio')return openTryOn(selection.map(findSelected).filter(Boolean));
   if(action==='tryon-saved'){
     const outfit=state.outfits.find(o=>o.id===id);
