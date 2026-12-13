@@ -1,4 +1,4 @@
-import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js';
+import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=fit2';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js';
 import { productImage } from './gallery-data.js';
 
@@ -202,7 +202,7 @@ function choose(){
 
 function waiting(){
   const v=draw('試穿進度',`${statusBox}
-    <p>筆電生成一套通常需要約 30 秒。下載商品與連線還需一些時間。</p>
+    <p>筆電生成一套約需 30 至 60 秒。專屬模特兒會再處理臉部細節，下載商品與連線還需一些時間。</p>
     <p class="wear-small">可以先關閉視窗，在「設定」的「試穿設定與結果」查看進度。生成後請在 15 分鐘內儲存。</p>
     ${button('back','先關閉視窗')}`);
   action('back',()=>dialog.close());
