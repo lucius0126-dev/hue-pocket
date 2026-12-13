@@ -1,6 +1,8 @@
+import { createShop } from './shopping.js';
+import { measurementsDialog, storeMeasurements } from './measurements.js';
 import { productImage } from './gallery-data.js';
 import { createStyling } from './styling.js';
-import { sampleById, withSavedSamples } from './recommend.js';
+import { SHOWCASES, sampleById, withSavedSamples } from './recommend.js';
 import { detectPhotoColor } from './photo-color.js';
 import { CATEGORIES, SEASONS, COLORS, uid, todayLocal, loadState, saveState, validateBackup, deleteItem, deleteOutfit, getStats, getItemWearCount } from './domain.js';
 import { createDemoState } from './samples.js';
@@ -9,6 +11,7 @@ import { compressPhoto, extractPhoto } from './photo-flow.js';
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons = {
+  shop:'<path d="M5 7h14l2 14H3zM9 9V5a3 3 0 0 1 6 0v4"/>',
   styling:'<path d="M12 2a10 10 0 1 0 0 20c2 0 3-1.5 2-3.2-.9-1.7.2-3.8 2.2-3.8h2.2c2.3 0 3.6-1.6 3.6-4C22 6 17 2 12 2Z"/><circle cx="7" cy="11" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="16" cy="8" r="1"/>',
   pin:'<circle cx="12" cy="10" r="3"/><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>',
   closet: '<path d="M8 6a4 4 0 0 1 8 0c0 2-4 3-4 5l9 6a2 2 0 0 1-1 3H4a2 2 0 0 1-1-3l9-6"/>',
@@ -28,6 +31,7 @@ const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke
 const routes = {
   closet: ['我的衣櫥','新增、分類和查找衣物。'],
   styling: ['搭配推薦','依照單品、配色、風格與當地天氣試搭。'],
+  shop: ['品牌選品',''],
   studio: ['穿搭工作室','選擇單品並儲存穿搭組合。'],
   calendar: ['穿搭日曆','安排穿搭日期，記錄實際穿著。'],
   analytics: ['衣櫥分析','查看衣物分類、顏色與穿著次數。'],
@@ -41,19 +45,50 @@ const modal = $('#modal');
 const findItem = id => state.items.find(x => x.id === id);
 let trialItems = [];
 const findSelected = id => findItem(id) || trialItems.find(i => i.id===id);
-const styling = createStyling({esc,icon,render,route:()=>location.hash.slice(1),trial:look=>{
+function tryOutfit(look){
   trialItems=look.items.filter(i=>!findItem(i.id) && sampleById(i.id));
   selection=look.items.map(i=>i.id);
   outfitName=look.title;
   editingOutfitId=null;
   location.hash='studio';
   window.scrollTo(0,0);
-}});
+}
+const styling=createStyling({esc,icon,render,route:()=>location.hash.slice(1),trial:tryOutfit});
+const shop=createShop({esc,render,openModal,getCloset:()=>state.items,getOptions:styling.options});
+const navNames={closet:'衣櫥',styling:'推薦',shop:'選品',studio:'試搭',calendar:'日曆',analytics:'分析'};
+let featuredIndex=0;
+const edits=[
+  ['tweed','粉色軟呢','CHANEL · Prada','粉色短版軟呢外套、象牙滾邊上衣與黑色短裙'],
+  ['street','迷彩工裝','AAPE · adidas','迷彩短版連帽外套、白色短袖與黑色工裝褲'],
+  ['sky','水藍澎袖','COMMON UNIQUE · Prada','水藍澎袖襯衫與象牙長裙'],
+];
+function featureContents(){
+  const look=SHOWCASES[featuredIndex];
+  const [file,title,brands,alt]=edits[featuredIndex];
+  const arrow=`<svg viewBox="0 0 30 20" width="30" height="20" aria-hidden="true"><path d="M1 10h27M20 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>`;
+  const picks=look.items.filter(i=>i.category!=='配件').slice(0,5);
+  return `<button class="feature-photo" data-action="featured-try" aria-label="試搭${title}"><img fetchpriority="high" src="./assets/editorial/${file}.webp" alt="${alt}"><span>AI 示意</span></button>
+    <div class="feature-copy">
+      <div class="feature-counter"><button data-action="prev-feature" aria-label="上一套">${arrow}</button><span>0${featuredIndex+1} <i></i> 03</span><button data-action="next-feature" aria-label="下一套">${arrow}</button></div>
+      <div class="feature-caption" aria-live="polite"><h2>${title}</h2><p>${brands}</p></div>
+      <div class="feature-pieces">${picks.map(i=>`<button data-action="inspire" data-id="${esc(i.id)}" aria-label="用${esc(i.name)}搭配" title="${esc(i.name)}"><img src="${esc(i.image)}" alt="${esc(i.name)}"></button>`).join('')}</div>
+      <button class="try-edit" data-action="featured-try">試搭這套 ${arrow}</button>
+    </div>`;
+}
+function showFeature(){
+  const block=$('#featured-look');
+  if(block) {
+    block.dataset.slide=String(featuredIndex);
+    block.innerHTML=featureContents();
+  }
+}
 const dateText = date => new Intl.DateTimeFormat('zh-TW', {month:'long',day:'numeric',weekday:'short'}).format(new Date(`${date}T12:00:00`));
 
 function toast(message) {
-  clearTimeout(toastTimer); $('#toast').textContent = message; $('#toast').hidden = false;
-  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 4200);
+  clearTimeout(toastTimer);
+  const alerts=[$('#toast'),$('#modal-alert')].filter(Boolean);
+  for(const alert of alerts){alert.textContent=message;alert.hidden=false;}
+  toastTimer=setTimeout(()=>{for(const alert of alerts)alert.hidden=true;},4200);
 }
 async function commit(next, message) {
   if (!storageReady) { toast('目前無法儲存，請重新整理後再試。'); return false; }
@@ -77,10 +112,12 @@ function setRoute() {
 function render() {
   selection = selection.filter(id => findSelected(id));
   if (editingOutfitId && !state.outfits.some(o => o.id === editingOutfitId)) { editingOutfitId = null; outfitName = ''; }
-  $('#navigation').innerHTML = Object.entries(routes).map(([key,[label]]) => `<a class="nav-button ${key === view ? 'active' : ''}" href="#${key}" ${key === view ? 'aria-current="page"' : ''}>${icon(key)}<span>${label}</span></a>`).join('');
-  $('#page-title').textContent = routes[view][0]; $('#page-subtitle').textContent = routes[view][1];
+  $('#navigation').innerHTML = Object.entries(routes).map(([key,[label]]) => `<a data-short="${navNames[key]}" aria-label="${label}" class="nav-button ${key === view ? 'active' : ''}" href="#${key}" ${key === view ? 'aria-current="page"' : ''}>${icon(key)}<span>${label}</span></a>`).join('');
+  document.body.dataset.page=view;
+  $('#page-title').textContent=routes[view][0];
+  document.title=routes[view][0]+' · 隨身衣櫥';
   $('.settings-mobile').innerHTML = icon('settings');
-  $('#content').innerHTML = ({closet:renderCloset,styling:()=>styling.show(state.items,location.hash.slice(1)),studio:renderStudio,calendar:renderCalendar,analytics:renderAnalytics})[view]();
+  $('#content').innerHTML = ({closet:renderCloset,shop:shop.page,styling:()=>styling.show(state.items,location.hash.slice(1)),studio:renderStudio,calendar:renderCalendar,analytics:renderAnalytics})[view]();
   if (view === 'studio' && editingOutfitId && state.logs.some(l => l.outfitId === editingOutfitId)) {
     $('#outfit-form').insertAdjacentHTML('beforeend', '<p class="form-hint">這套穿搭已有日曆紀錄。儲存時會建立新穿搭，保留原有紀錄。</p>');
     $('#outfit-form button[type="submit"]').textContent = '另存新穿搭';
@@ -103,7 +140,13 @@ function itemCard(i) {
   return `<article class="item-card"><button class="item-visual" data-action="edit-item" data-id="${esc(i.id)}" aria-label="編輯 ${esc(i.name)}"><img src="${esc(productImage(i.image))}" alt="${esc(i.name)}" loading="lazy">${i.source === 'demo' ? '<span class="sample-label">示範</span>' : ''}</button><button class="favorite-button ${i.favorite ? 'active' : ''}" aria-label="${i.favorite ? '取消收藏' : '收藏'} ${esc(i.name)}" aria-pressed="${!!i.favorite}" data-action="favorite" data-id="${esc(i.id)}">${icon('heart')}</button><div class="item-info"><span class="item-category">${esc(i.category)}</span><h3 class="item-name"><button data-action="edit-item" data-id="${esc(i.id)}">${esc(i.name)}</button></h3><p class="item-meta"><span><span class="color-dot" style="background:${esc(i.colorHex)}"></span>${esc(i.color)}</span><span>${esc(i.season)}</span></p><button class="style-this" data-action="inspire" data-id="${esc(i.id)}">${icon('styling')} 用這件搭配</button></div></article>`;
 }
 function renderCloset() {
-  return `${summaryCards()}${styling.closetLinks(category)}${demoNotice()}<section aria-label="衣物清單"><div class="section-heading"><h2>衣物清單</h2><span id="result-count">${filteredItems().length} 件單品</span></div><div class="toolbar"><label class="search-wrap">${icon('search')}<input id="search" type="search" placeholder="搜尋單品、品牌或顏色" aria-label="搜尋單品、品牌或顏色" value="${esc(query)}"></label><select id="season-filter" aria-label="季節篩選">${['全部季節',...SEASONS].map(x => `<option ${x===season?'selected':''}>${x}</option>`).join('')}</select><select id="sort-filter" aria-label="單品排序"><option value="newest" ${sort==='newest'?'selected':''}>最近加入</option><option value="least" ${sort==='least'?'selected':''}>最少穿著</option><option value="name" ${sort==='name'?'selected':''}>名稱排序</option></select><button class="icon-button ${onlyFavorites?'is-active':''}" aria-label="只看收藏" aria-pressed="${onlyFavorites}" data-action="filter-favorite">${icon('heart')}</button></div><div class="category-tabs" aria-label="單品分類">${['全部',...CATEGORIES].map(x=>`<button class="tab ${category===x?'active':''}" aria-pressed="${category===x}" data-action="category" data-value="${x}">${x}</button>`).join('')}</div><div id="item-results">${renderItemResults()}</div></section>`;
+  const stats=getStats(state);
+  return `<section id="featured-look" aria-label="穿搭選輯" data-slide="${featuredIndex}">${featureContents()}</section>
+    <section aria-label="衣物清單" id="collection">
+    <div class="collection-head">
+      <div class="closet-title"><h2>我的衣櫥</h2><span>${state.items.length} 件單品</span><a href="#studio">${stats.totalOutfits} 套收藏</a><a href="#calendar">${stats.totalWears} 次實穿</a></div>
+      ${styling.closetLinks(category)}
+    </div><div class="toolbar"><label class="search-wrap">${icon('search')}<input id="search" type="search" placeholder="搜尋單品、品牌或顏色" aria-label="搜尋單品、品牌或顏色" value="${esc(query)}"></label><select id="season-filter" aria-label="季節篩選">${['全部季節',...SEASONS].map(x => `<option ${x===season?'selected':''}>${x}</option>`).join('')}</select><select id="sort-filter" aria-label="單品排序"><option value="newest" ${sort==='newest'?'selected':''}>最近加入</option><option value="least" ${sort==='least'?'selected':''}>最少穿著</option><option value="name" ${sort==='name'?'selected':''}>名稱排序</option></select><button class="icon-button ${onlyFavorites?'is-active':''}" aria-label="只看收藏" aria-pressed="${onlyFavorites}" data-action="filter-favorite">${icon('heart')}</button></div><div class="category-tabs" aria-label="單品分類">${['全部',...CATEGORIES].map(x=>`<button class="tab ${category===x?'active':''}" aria-pressed="${category===x}" data-action="category" data-value="${x}">${x}</button>`).join('')}</div><span id="result-count" role="status" class="visually-hidden">${filteredItems().length} 件單品</span><div id="item-results">${renderItemResults()}</div>${demoNotice()}</section>`;
 }
 function renderItemResults() { const items=filteredItems(); return items.length ? `<div class="item-grid">${items.map(itemCard).join('')}</div>` : empty(state.items.length ? '沒有找到這樣的單品' : '尚無單品', state.items.length ? '換個關鍵字，或調整分類與季節看看。' : '拍攝衣物，或選擇相簿裡的單品照片。', state.items.length ? '清除篩選' : '新增第一件單品', state.items.length ? 'clear-filters' : 'upload'); }
 function outfitPreview(outfit) { return `<div class="outfit-preview">${outfit.itemIds.map(findItem).filter(Boolean).slice(0,4).map(i=>`<img src="${esc(productImage(i.image))}" alt="${esc(i.name)}" loading="lazy">`).join('')}</div>`; }
@@ -111,7 +154,7 @@ function renderStudio() {
   const selected = selection.map(findSelected).filter(Boolean);
   const available=[...trialItems.filter(i=>!findItem(i.id)),...state.items];
   const pending=selected.filter(i=>!findItem(i.id)).length;
-  return `${pending?`<div class="notice">試搭中，收藏後才會加入這套的 ${pending} 件範例單品。</div>`:demoNotice()}<div class="studio-layout"><section class="studio-library"><div class="section-heading"><h2>選擇單品</h2><span>${available.length} 件</span></div><div class="styling-links"><button class="button secondary small" data-action="inspire" data-id="${esc(selected[0]?.id||'')}">${icon('styling')} ${selected.length?'依第一件推薦':'幫我搭配'}</button><a class="button ghost small" href="#samples">範例衣櫥</a></div>${available.length ? `<div class="mini-item-grid">${available.map(i=>`<button class="mini-item ${selection.includes(i.id)?'selected':''}" data-action="select-item" data-id="${esc(i.id)}" aria-pressed="${selection.includes(i.id)}"><span class="mini-image"><img src="${esc(productImage(i.image))}" alt="" loading="lazy">${selection.includes(i.id)?`<span class="selected-check">${icon('check')}</span>`:''}</span><span>${esc(i.name)}</span></button>`).join('')}</div>` : empty('先加入幾件單品','上衣、下身和鞋履，就能開始第一套穿搭。')}</section><section class="studio-board panel"><div class="section-heading"><h2>${editingOutfitId?'編輯穿搭':'新增穿搭'}</h2><button class="button ghost small" data-action="clear-selection">重選</button></div><div class="board-items">${selected.length ? selected.map(i=>`<button class="board-item" data-action="select-item" data-id="${esc(i.id)}" aria-label="移除 ${esc(i.name)}"><img src="${esc(productImage(i.image))}" alt="${esc(i.name)}"><span>${esc(i.name)}</span></button>`).join('') : '<div class="board-placeholder">挑選左側單品<br><span>已選單品會顯示於此</span></div>'}</div><form id="outfit-form"><label class="field">穿搭名稱<input name="outfit-name" id="outfit-name" required maxlength="60" placeholder="例如：週一上班" value="${esc(outfitName)}"></label><button class="button primary full-width" type="submit" ${selected.length?'':'disabled'}>${icon('check')} ${editingOutfitId?'更新穿搭':'收藏這套搭配'}${selected.length?` · ${selected.length} 件`:''}</button></form><p class="board-footnote">儲存後可安排到穿搭日曆。</p></section></div><section class="saved-outfits"><div class="section-heading"><h2>收藏的穿搭</h2><span>${state.outfits.length} 套</span></div>${state.outfits.length?`<div class="outfit-grid">${state.outfits.map(o=>`<article class="outfit-card">${outfitPreview(o)}<div class="outfit-card-footer"><h3>${esc(o.name)}</h3><p class="muted">${o.itemIds.length} 件單品</p><div class="outfit-actions"><button class="button secondary small" data-action="schedule" data-id="${esc(o.id)}">排入日曆</button><button class="button ghost small" data-action="edit-outfit" data-id="${esc(o.id)}">編輯</button><button class="icon-button" data-action="delete-outfit" data-id="${esc(o.id)}" aria-label="刪除穿搭 ${esc(o.name)}">${icon('close')}</button></div></div></article>`).join('')}</div>`:empty('尚無穿搭','選擇單品並輸入名稱，即可儲存穿搭。','') }</section>`;
+  return `${pending?`<div class="notice">試搭中，收藏後才會加入這套的 ${pending} 件範例單品。</div>`:demoNotice()}<div class="studio-layout ${selected.length?'has-items':''}"><section class="studio-library"><div class="section-heading"><h2>選擇單品</h2><span>${available.length} 件</span></div><div class="styling-links"><button class="button secondary small" data-action="inspire" data-id="${esc(selected[0]?.id||'')}">${icon('styling')} ${selected.length?'依第一件推薦':'幫我搭配'}</button><a class="button ghost small" href="#samples">範例衣櫥</a></div>${available.length ? `<div class="mini-item-grid">${available.map(i=>`<button class="mini-item ${selection.includes(i.id)?'selected':''}" data-action="select-item" data-id="${esc(i.id)}" aria-pressed="${selection.includes(i.id)}"><span class="mini-image"><img src="${esc(productImage(i.image))}" alt="" loading="lazy">${selection.includes(i.id)?`<span class="selected-check">${icon('check')}</span>`:''}</span><span>${esc(i.name)}</span></button>`).join('')}</div>` : empty('先加入幾件單品','上衣、下身和鞋履，就能開始第一套穿搭。')}</section><section class="studio-board panel"><div class="section-heading"><h2>${editingOutfitId?'編輯穿搭':'新增穿搭'}</h2><button class="button ghost small" data-action="clear-selection">重選</button></div><div class="board-items">${selected.length ? selected.map(i=>`<button class="board-item" data-action="select-item" data-id="${esc(i.id)}" aria-label="移除 ${esc(i.name)}"><img src="${esc(productImage(i.image))}" alt="${esc(i.name)}"><span>${esc(i.name)}</span></button>`).join('') : '<div class="board-placeholder">挑選左側單品<br><span>已選單品會顯示於此</span></div>'}</div><form id="outfit-form"><label class="field">穿搭名稱<input name="outfit-name" id="outfit-name" required maxlength="60" placeholder="例如：週一上班" value="${esc(outfitName)}"></label><button class="button primary full-width" type="submit" ${selected.length?'':'disabled'}>${icon('check')} ${editingOutfitId?'更新穿搭':'收藏這套搭配'}${selected.length?` · ${selected.length} 件`:''}</button></form><p class="board-footnote">儲存後可安排到穿搭日曆。</p></section></div><section class="saved-outfits"><div class="section-heading"><h2>收藏的穿搭</h2><span>${state.outfits.length} 套</span></div>${state.outfits.length?`<div class="outfit-grid">${state.outfits.map(o=>`<article class="outfit-card">${outfitPreview(o)}<div class="outfit-card-footer"><h3>${esc(o.name)}</h3><p class="muted">${o.itemIds.length} 件單品</p><div class="outfit-actions"><button class="button secondary small" data-action="schedule" data-id="${esc(o.id)}">排入日曆</button><button class="button ghost small" data-action="edit-outfit" data-id="${esc(o.id)}">編輯</button><button class="icon-button" data-action="delete-outfit" data-id="${esc(o.id)}" aria-label="刪除穿搭 ${esc(o.name)}">${icon('close')}</button></div></div></article>`).join('')}</div>`:empty('尚無穿搭','選擇單品並輸入名稱，即可儲存穿搭。','') }</section>`;
 }
 function renderCalendar() {
   const y=month.getFullYear(), m=month.getMonth(), first=new Date(y,m,1), offset=(first.getDay()+6)%7;
@@ -122,12 +165,12 @@ function renderCalendar() {
 function barList(rows, total) { return `<div class="bar-list">${rows.map(r=>`<div class="bar-row"><span class="bar-label">${esc(r.name)}</span><div class="bar-track"><div class="bar-fill" style="width:${total?r.count/total*100:0}%"></div></div><span>${r.count}</span></div>`).join('')}</div>`; }
 function renderAnalytics() {
   const s=getStats(state); let point=0;
-  const segments=s.categoryCounts.filter(r=>r.count).map((r,i)=>{const from=point;point+=r.count/s.totalItems*100;return `${['#294e43','#6e8c78','#adbfaa','#ccab88','#d89775','#719698','#c6d1c8'][i%7]} ${from}% ${point}%`;});
+  const segments=s.categoryCounts.filter(r=>r.count).map((r,i)=>{const from=point;point+=r.count/s.totalItems*100;return `${['#1c1a18','#732537','#9b7769','#cab697','#655d59','#ad9298','#e4e1dc'][i%7]} ${from}% ${point}%`;});
   return `${demoNotice()}<div class="summary-row analytics-summary">${[[s.totalItems,'衣櫥單品'],[s.totalOutfits,'收藏穿搭'],[s.totalWears,'實穿紀錄'],[`${s.utilization}%`,'衣物使用率']].map(([n,l])=>`<div class="summary-card"><div><strong class="summary-value">${n}</strong><span class="summary-label">${l}</span></div></div>`).join('')}</div>${s.totalItems?`<div class="analytics-grid"><section class="panel"><div class="panel-header"><h2>衣物分類</h2></div><div class="category-chart"><div class="donut" style="background:conic-gradient(${segments.join(',')})"><div class="donut-label"><strong>${s.totalItems}</strong><span>件單品</span></div></div>${barList(s.categoryCounts,s.totalItems)}</div></section><section class="panel"><div class="panel-header"><h2>顏色分布</h2><p class="muted">依單品設定的顏色統計。</p></div><div class="palette-bar">${s.colorCounts.map(c=>`<div class="palette-segment" style="background:${esc(c.hex)};flex:${c.count}" title="${esc(c.name)} ${c.count} 件"></div>`).join('')}</div><div class="legend">${s.colorCounts.map(c=>`<div class="legend-item"><span class="color-dot" style="background:${esc(c.hex)}"></span><span>${esc(c.name)}</span><strong>${c.count} 件</strong><span>${Math.round(c.count/s.totalItems*100)}%</span></div>`).join('')}</div></section><section class="panel"><div class="panel-header"><h2>最少穿著單品</h2><p class="muted">依實穿次數排序，從最少穿的單品開始。</p></div>${s.leastWorn.slice(0,5).map(({item:i,count})=>`<button class="rank-item" data-action="style-item" data-id="${esc(i.id)}"><img src="${esc(productImage(i.image))}" alt=""><span><strong>${esc(i.name)}</strong><small>${esc(i.category)} · ${esc(i.color)}</small></span><span>${count} 次</span></button>`).join('')}</section><section class="panel"><div class="panel-header"><h2>衣物使用率</h2></div><div class="usage-value">${s.utilization}<span>%</span></div><p class="muted">${s.wornItems} / ${s.totalItems} 件單品有實穿紀錄。<br>規劃的穿搭不會計入，穿過再記下就好。</p><a class="button secondary" href="#calendar">${icon('calendar')} 記錄今天的穿搭</a>${s.brandCounts.length?`<h3 class="brand-heading">品牌分布</h3>${barList(s.brandCounts.slice(0,5),s.totalItems)}`:''}</section></div>`:empty('尚無統計資料','加入衣物並記錄穿搭後，就能看見衣櫥的組成與使用情況。')}`;
 }
 
 function openModal(title, body, footer='', size='') {
-  modal.className=`modal ${size}`; modal.innerHTML=`<div class="modal-header"><h2 id="modal-title">${title}</h2><button class="icon-button" data-action="close-modal" aria-label="關閉視窗">${icon('close')}</button></div>${body}${footer}`;
+  modal.className=`modal ${size}`; modal.innerHTML=`<div class="modal-header"><h2 id="modal-title">${title}</h2><button class="icon-button" data-action="close-modal" aria-label="關閉視窗">${icon('close')}</button></div><p id="modal-alert" class="dialog-message" role="alert" hidden></p>${body}${footer}`;
   if (!modal.open) modal.showModal();
 }
 function optionList(values,value) { return values.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(x)}</option>`).join(''); }
@@ -197,7 +240,7 @@ function scheduleModal(outfitId='') {
   openModal('安排一套穿搭',`<form id="schedule-form"><div class="modal-body"><label class="field">選擇穿搭<select name="outfitId">${state.outfits.map(o=>`<option value="${esc(o.id)}" ${o.id===outfitId?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label><label class="field">日期<input id="log-date" name="date" type="date" required value="${selectedDate}"></label><label class="field">狀態<select id="log-status" name="status"><option value="planned">預計穿搭</option><option value="worn" ${selectedDate>todayLocal()?'disabled':''}>已經穿過</option></select></label><p class="form-hint">先安排，穿過再標記。未來的日期只能記為「預計穿搭」。</p></div><div class="modal-footer"><button type="button" class="button ghost" data-action="close-modal">取消</button><button class="button primary" type="submit">儲存到日曆</button></div></form>`);
 }
 function settingsModal() {
-  openModal('備份與設定',`<div class="modal-body settings-body"><section><h3>資料儲存方式</h3><p>衣物照片、穿搭及日曆都儲存在目前的瀏覽器。更換裝置、網址或瀏覽器時，請先匯出，再到另一邊匯入。</p><p>清除網站資料或使用無痕模式，可能讓資料消失。建議定期保存備份檔。</p></section><section><h3>匯出與匯入</h3><p>備份包含全部照片、單品、穿搭與紀錄。</p><div class="settings-actions"><button class="button primary" data-action="export">${icon('download')} 匯出備份</button><button class="button secondary" data-action="import">匯入備份</button></div><p class="form-hint">匯入會取代目前資料，匯入前會再確認。</p></section><section><h3>示範資料</h3><p>加入寫實示範單品與三套穿搭，不會移除自己的資料。</p><button class="button secondary" data-action="add-demo">加入示範單品</button></section><p class="form-hint"><a href="./THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">開源授權與去背工具來源</a></p><p class="version-label">隨身衣櫥 1.3 · 個人瀏覽器版</p></div>`);
+  openModal('備份與設定',`<div class="modal-body settings-body"><section><button class="button secondary" data-action="measures">我的尺寸（選填）</button></section><section><h3>資料儲存方式</h3><p>衣物照片、穿搭及日曆都儲存在目前的瀏覽器。更換裝置、網址或瀏覽器時，請先匯出，再到另一邊匯入。</p><p>清除網站資料或使用無痕模式，可能讓資料消失。建議定期保存備份檔。</p></section><section><h3>匯出與匯入</h3><p>備份包含全部照片、單品、穿搭與紀錄。</p><div class="settings-actions"><button class="button primary" data-action="export">${icon('download')} 匯出備份</button><button class="button secondary" data-action="import">匯入備份</button></div><p class="form-hint">匯入會取代目前資料，匯入前會再確認。</p></section><section><h3>示範資料</h3><p>加入寫實示範單品與三套穿搭，不會移除自己的資料。</p><button class="button secondary" data-action="add-demo">加入示範單品</button></section><p class="form-hint"><a href="./THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener">開源授權與去背工具來源</a></p><p class="version-label">隨身衣櫥 1.3 · 個人瀏覽器版</p></div>`);
 }
 function exportBackup() {
   const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=`隨身衣櫥備份-${todayLocal()}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('備份檔已準備下載，請妥善保存。');
@@ -206,6 +249,20 @@ function exportBackup() {
 document.addEventListener('click', async event => {
   const el=event.target.closest('[data-action]');if(!el)return;
   const {action,id,value,date}=el.dataset;
+  if(['shop-group','retry-products','match-product'].includes(action))return shop.act(el.dataset);
+  if(action==='measures')return measurementsDialog(openModal);
+  if(action==='erase-measures'){
+    if(!confirm('清除這台裝置上儲存的全部身形尺寸和版型偏好？'))return;
+    try {storeMeasurements(null);modal.close();toast('尺寸已清除');}catch{toast('無法清除尺寸，請檢查網站儲存權限。');}
+    return;
+  }
+  if(action==='prev-feature'||action==='next-feature'){
+    featuredIndex=(featuredIndex+(action==='prev-feature'?edits.length-1:1))%edits.length;
+    showFeature();
+    if(event.detail===0)document.querySelector(`[data-action="${action}"]`)?.focus({preventScroll:true});
+    return;
+  }
+  if(action==='featured-try')return tryOutfit(SHOWCASES[featuredIndex]);
   if(['open-gallery','brand','gallery-category','inspire','refresh-looks','try-look','allow-gallery','clear-anchor','locate','clear-weather'].includes(action)) return styling.act(el.dataset);
   if(action==='detect-color') {
     const form=$('#item-form');
@@ -249,7 +306,13 @@ document.addEventListener('click', async event => {
   else if(action==='export') exportBackup();
   else if(action==='import') {$('#backup-input').value='';$('#backup-input').click();}
   else if(action==='add-demo') {const demo=createDemoState();const next={...state,items:[...state.items,...demo.items.filter(i=>!state.items.some(x=>x.id===i.id))],outfits:[...state.outfits,...demo.outfits.filter(o=>!state.outfits.some(x=>x.id===o.id))]};if(await commit(next,'已加入示範衣櫥'))modal.close();}
-  else if(action==='remove-demo') {if(!confirm('移除所有示範單品？自己的照片會保留，包含示範單品的穿搭會同步調整。之後可在設定重新加入示範。'))return;let next=state;for(const item of state.items.filter(i=>i.source==='demo'))next=deleteItem(next,item.id);if(await commit(next,'已移除示範資料')){selection=selection.filter(id=>findItem(id));render();}}
+  else if(action==='remove-demo') {
+    const demoIds=new Set(state.items.filter(i=>i.source==='demo').map(i=>i.id));
+    const affected=state.outfits.filter(o=>o.itemIds.some(id=>demoIds.has(id)));
+    const removed=new Set(affected.filter(o=>o.itemIds.every(id=>demoIds.has(id))).map(o=>o.id));
+    const logs=state.logs.filter(l=>removed.has(l.outfitId)).length;
+    if(!confirm(`移除 ${demoIds.size} 件示範單品？會調整 ${affected.length-removed.size} 套穿搭，並刪除完全由範例組成的 ${removed.size} 套收藏及其 ${logs} 筆日曆紀錄。自己的照片會保留。`))return;
+    trialItems=[];let next=state;for(const item of state.items.filter(i=>i.source==='demo'))next=deleteItem(next,item.id);if(await commit(next,'已移除示範資料')){selection=selection.filter(id=>findItem(id));render();}}
 });
 
 document.addEventListener('input', event => {
@@ -257,6 +320,8 @@ document.addEventListener('input', event => {
   if(event.target.id==='outfit-name') outfitName=event.target.value;
 });
 document.addEventListener('change', async event => {
+  if(event.target.dataset.shop)return shop.change(event.target);
+  if(event.target.dataset.pair)return shop.pair(Number(event.target.dataset.pair),event.target.value);
   if(event.target.dataset.fit) return styling.change(event.target);
   if(event.target.id==='season-filter') {season=event.target.value;render();}
   if(event.target.id==='sort-filter') {sort=event.target.value;render();}
@@ -270,6 +335,11 @@ document.addEventListener('change', async event => {
   }
 });
 document.addEventListener('submit', async event => {
+  if(event.target.id==='measures-form'){
+    event.preventDefault();
+    try {storeMeasurements(event.target);modal.close();toast('尺寸已儲存在這台裝置。');}catch{toast('無法儲存，請確認網站儲存權限。');}
+    return;
+  }
   if(!['item-form','outfit-form','schedule-form'].includes(event.target.id))return;
   event.preventDefault(); const data=new FormData(event.target);
   const button=event.submitter;if(button)button.disabled=true;

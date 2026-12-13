@@ -33,15 +33,15 @@ export function createStyling({esc,icon,render,route,trial}) {
       <button class="button secondary small" data-action="inspire" data-id="${i.id}">用這件搭配</button></div></article>`;
   }
   function gallery() {
-    const examples=brand ? CATALOG.filter(i=>referenceFor(i).brand===brand) :
-      category==='全部'?CATALOG:CATALOG.filter(i=>i.category===category);
-    return `<div class="category-tabs fit-cats">${['全部',...CATEGORIES].map(c=>`<button class="tab ${!brand&&category===c?'active':''}" data-action="gallery-category" data-value="${c}" aria-pressed="${!brand&&category===c}">${c} ${c==='全部'?CATALOG.length:countOf(c)}</button>`).join('')}</div>
+    const matchingBrand=brand?CATALOG.filter(i=>referenceFor(i).brand===brand):CATALOG;
+    const examples=matchingBrand.filter(i=>category==='全部'||i.category===category);
+    return `<div class="category-tabs fit-cats">${['全部',...CATEGORIES].map(c=>`<button class="tab ${category===c?'active':''}" data-action="gallery-category" data-value="${c}" aria-pressed="${category===c}">${c} ${c==='全部'?matchingBrand.length:matchingBrand.filter(i=>i.category===c).length}</button>`).join('')}</div>
     <div class="brand-tools">
       ${select('brand','依品牌查看',[['','全部品牌'],...brands.map(b=>[b,brandName(b)])],brand)}
       <div class="brand-list">${[...new Set(BRAND_ITEMS.map(i=>i.brand))].map(b=>`<button data-action="brand" data-value="${esc(b)}" aria-pressed="${brand===b}">${esc(brandName(b))}</button>`).join('')}</div>
     </div>
     <p class="fit-note">${examples.length} 件 · ${note}</p>
-    <div class="example-grid">${examples.map(galleryCard).join('')}</div>`;
+    ${examples.length?`<div class="example-grid">${examples.map(galleryCard).join('')}</div>`:`<div class="empty-state"><h3>這個品牌目前沒有${category}範例</h3><button class="button secondary" data-action="open-gallery" data-value="全部">清除篩選</button></div>`}`;
   }
   function closetLinks(cat='全部') {
     return `<div class="styling-links"><a class="button primary small" href="#styling">${icon('styling')} 配色與天氣推薦</a>
@@ -144,8 +144,8 @@ export function createStyling({esc,icon,render,route,trial}) {
     switch(action) {
       case 'open-gallery':
         brand='';category=CATEGORIES.includes(value)?value:'全部'; go('samples'); return;
-      case 'gallery-category': brand='';category=value; break;
-      case 'brand': brand=brand===value?'':value;category='全部';break;
+      case 'gallery-category': category=value; break;
+      case 'brand': brand=brand===value?'':value;break;
       case 'inspire':
         options.anchorId=id||''; options.page=0;
         if(sampleById(id)||id?.startsWith('demo-')) options.ownOnly=false;
@@ -163,7 +163,7 @@ export function createStyling({esc,icon,render,route,trial}) {
   function change(input) {
     const key=input.dataset.fit;
     if (key==='city') return input.value?forecast(input.value):act({action:'clear-weather'});
-    if (key==='brand') {brand=input.value;category='全部';}
+    if (key==='brand') {brand=input.value;}
     else if (key==='showStyle') showStyle=input.value;
     else if (key==='ownOnly') options.ownOnly=input.checked;
     else if (['anchorId','style','mode','season'].includes(key)) options[key]=input.value;
@@ -172,5 +172,5 @@ export function createStyling({esc,icon,render,route,trial}) {
     render();
     document.querySelector(`[data-fit="${key}"]`)?.focus({preventScroll:true});
   }
-  return {show,act,change,closetLinks};
+  return {show,act,change,closetLinks,options:()=>({...options})};
 }

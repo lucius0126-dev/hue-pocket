@@ -1,5 +1,5 @@
 /** Shared data model for 隨身衣櫥. This module has no DOM dependencies. */
-import { CATALOG } from './gallery-data.js';
+import { CATALOG, GALLERY_ITEMS } from './gallery-data.js';
 export const CATEGORIES = Object.freeze(['上衣', '下身', '外套', '洋裝', '鞋履', '包款', '配件']);
 export const SEASONS = Object.freeze(['四季', '春秋', '夏季', '冬季']);
 export const COLORS = Object.freeze([
@@ -31,6 +31,7 @@ const SAMPLE_IMAGES = new Set([
   'bag-tan', 'cap-navy',
 ].map(name => `./assets/${name}.svg`));
 for (const example of CATALOG) SAMPLE_IMAGES.add(example.image);
+const priorGallery = new Map(GALLERY_ITEMS.map(i=>[i.image.replace('.webp','.svg'),i.image]));
 let databasePromise;
 
 export function uid() {
@@ -176,6 +177,7 @@ function imageSource(value) {
   if (typeof value !== 'string' || value.length > MAX_IMAGE_CHARACTERS) fail('照片過大或格式不正確。');
   // Local sample illustrations are inert assets. Never accept remote URLs or SVG data URLs.
   if (SAMPLE_IMAGES.has(value)) return value;
+  if (value.startsWith('./assets/gallery/') && priorGallery.has(value)) return priorGallery.get(value);
   if (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) fail('照片必須是 PNG、JPEG 或 WebP 圖片。');
   const base64 = value.slice(value.indexOf(',') + 1);
   if (base64.length % 4 !== 0 || base64.length < 12) fail('照片編碼不完整。');

@@ -23,7 +23,8 @@ ASSETS = ['index.html', 'app.js', 'color.mjs', 'recommendations.mjs', 'style.css
 # User photos/backups, development files, and credentials are never copied.
 WARDROBE_FILES = [
     'index.html', 'app.js', 'domain.js', 'samples.js', 'styles.css', 'icon.svg',
-    'styling.css', 'styling.js', 'gallery-data.js', 'references.js', 'recommend.js', 'photo-color.js', 'weather.js',
+    'fashion.css', 'details.css', 'styling.css', 'styling.js', 'gallery-data.js', 'references.js', 'recommend.js', 'photo-color.js', 'weather.js',
+    'shopping.js', 'shopping.css', 'measurements.js',
     'background-removal.js', 'background-worker.js', 'background-math.js', 'photo-flow.js',
     'models/u2netp.onnx',
     'vendor/ort/ort.wasm.min.mjs',
@@ -138,6 +139,8 @@ def main():
     for name in ASSETS:
         shutil.copy2(source/name, output/name)
     copy_wardrobe(source, output)
+    from refresh_catalog import refresh_catalog
+    refresh_catalog(source, output, bool(args.previous_url))
     (output/'.nojekyll').touch()
     if (source/'CNAME').exists():
         shutil.copy2(source/'CNAME', output/'CNAME')
