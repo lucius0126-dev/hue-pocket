@@ -1,22 +1,42 @@
 import { createServer } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { isIP, SocketAddress } from 'node:net';
 import { pathToFileURL } from 'node:url';
 
-// One household, one GPU. Only opaque authenticated ciphertext crosses this relay.
+// Private and guest jobs share one GPU. The relay only holds opaque ciphertext.
 const MiB = 1024 * 1024;
 const BINARY = 'application/octet-stream';
-const JOB = /^\/v1\/jobs\/([a-f0-9]{32})$/;
+const JOB = /^\/v1\/(public\/)?jobs\/([a-f0-9]{32})$/;
 const TTL = { queued: 90_000, running: 240_000, done: 900_000 };
-const MAX_RESULTS = 5;
+const MAX_RESULTS = 5; // per scope, so guest traffic cannot evict private results
+const HOUR = 3_600_000;
 
 function expected(hex) {
   if (!/^[a-f0-9]{64}$/i.test(hex || '')) throw Error('Missing or malformed relay credential hash');
   return Buffer.from(hex, 'hex');
 }
 
-function authorized(req, hash) {
+function bearerHash(req) {
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.headers.authorization || '')?.[1];
-  return !!token && timingSafeEqual(hash, createHash('sha256').update(token, 'ascii').digest());
+  return token && createHash('sha256').update(token, 'ascii').digest();
+}
+
+function clientKey(req, onRender) {
+  // Only Render's final proxy hop is trusted. Never trust a client-supplied prefix.
+  const forwarded = onRender && req.headers['x-forwarded-for']?.split(',').at(-1).trim();
+  let ip = forwarded && isIP(forwarded) ? forwarded : req.socket.remoteAddress;
+  if (isIP(ip) === 6) {
+    ip = new SocketAddress({ address: ip, family: 'ipv6' }).address.replace(/^::ffff:/, '');
+  }
+  return createHash('sha256').update(ip || 'unknown').digest('hex');
+}
+
+function retryAfter(history, client, now) {
+  const mine = history.filter(x => x.client === client);
+  const delay = (entries, max, window) =>
+    entries.length < max ? 0 : entries.at(-max).at + window - now;
+  return Math.ceil(Math.max(0, delay(mine, 6, 600_000), delay(mine, 20, HOUR),
+    delay(history, 40, HOUR)) / 1000);
 }
 
 function reply(res, status, value) {
@@ -60,6 +80,9 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
   if (new URL(origin).origin !== origin || !/^https?:\/\//.test(origin)) throw Error('Invalid ALLOWED_ORIGIN');
 
   const results = new Map();
+  // Keep at most 40 recent admissions, never raw IP addresses or bearer tokens.
+  const admissions = [];
+  const cancelled = new Map();
   let active = null;
   let waiting = null;
   let lastPoll = -Infinity;
@@ -71,6 +94,8 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
     for (const [id, record] of results) {
       if (record.expires <= t) results.delete(id);
     }
+    for (const [id, expires] of cancelled) if (expires <= t) cancelled.delete(id);
+    while (admissions.length && admissions[0].at + HOUR <= t) admissions.shift();
   }
 
   const online = () => active?.state === 'running' || now() - lastPoll < TTL.queued;
@@ -81,9 +106,10 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
     const { res, clear } = waiting;
     clear();
     if (res.destroyed || res.writableEnded) return;
-    const { id, data } = active;
-    active = { id, state: 'running', expires: now() + TTL.running };
+    const { id, data, guestHash } = active;
+    active = { id, guestHash, state: 'running', expires: now() + TTL.running };
     res.setHeader('X-Job-Id', id);
+    if (guestHash) res.setHeader('X-Job-Scope', 'public');
     reply(res, 200, data);
   }
 
@@ -114,20 +140,31 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
       res.setHeader('Access-Control-Max-Age', '600');
     }
     const { method, url } = req;
     if (method === 'OPTIONS') return reply(res, 204);
     if (url === '/healthz' && method === 'GET') return reply(res, 200, { ok: true });
 
-    const id = JOB.exec(url)?.[1];
+    const match = JOB.exec(url);
+    const id = match?.[2];
+    const guest = !!match?.[1];
     const next = method === 'GET' && url === '/v1/next';
     const pause = method === 'DELETE' && url === '/v1/next';
     const status = method === 'GET' && url === '/v1/status';
-    if (!next && !pause && !status && !(id && ['GET', 'POST', 'PUT', 'DELETE'].includes(method))) {
+    const guestStatus = method === 'GET' && url === '/v1/public/status';
+    const writeResult = !guest && id && method === 'PUT';
+    if (!next && !pause && !status && !guestStatus && !writeResult && !(id && ['GET', 'POST', 'DELETE'].includes(method))) {
       return reject(req, res, 404, 'missing');
     }
-    if (!authorized(req, next || pause || method === 'PUT' ? worker : phone)) return reject(req, res, 401, 'unauthorized');
+    const credential = bearerHash(req);
+    if (!guestStatus) {
+      const role = next || pause || writeResult ? worker : phone;
+      if (!credential || (guest
+        ? timingSafeEqual(credential, phone) || timingSafeEqual(credential, worker)
+        : !timingSafeEqual(credential, role))) return reject(req, res, 401, 'unauthorized');
+    }
     prune();
     if (pause) {
       if (waiting) waiting.finish();
@@ -136,14 +173,23 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
       return reply(res, 204);
     }
     if (next) return poll(res);
-    if (status) return reply(res, 200, { online: online(), busy: !!active || uploading });
+    if (status || guestStatus) return reply(res, 200, { online: online(), busy: !!active || uploading });
     const job = find(id);
+    if (job && !writeResult && (guest !== !!job.guestHash ||
+        (guest && !timingSafeEqual(credential, job.guestHash)))) {
+      return reject(req, res, 404, 'missing');
+    }
+    let client;
     if (method === 'GET') {
       if (!job) return reply(res, 404, { error: 'missing' });
       return reply(res, 200, job.state === 'done' ? job.data : { state: job.state });
     }
     if (method === 'DELETE') {
-      if (active?.id === id) active = null;
+      if (active?.id === id) {
+        // A worker PUT has only an ID. Do not let a late answer reach a new owner.
+        if (active.state === 'running') cancelled.set(id, active.expires);
+        active = null;
+      }
       results.delete(id);
       return reply(res, 204);
     }
@@ -152,8 +198,17 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
         req.resume();
         return reply(res, 200, { state: job.state });
       }
-      if (active || uploading) return reject(req, res, 409, 'busy');
+      if (active || uploading || cancelled.has(id)) return reject(req, res, 409, 'busy');
       if (!online()) return reject(req, res, 503, 'offline');
+      if (guest) {
+        client = clientKey(req, env.RENDER === 'true');
+        const wait = retryAfter(admissions, client, now());
+        if (wait > 0) {
+          res.setHeader('Retry-After', wait);
+          req.resume();
+          return reply(res, 429, { error: 'rate_limited', retryAfter: wait });
+        }
+      }
     } else {
       if (!job) return reject(req, res, 404, 'missing');
       if (job.state === 'done') {
@@ -170,14 +225,17 @@ export function createRelay({ env = process.env, now = Date.now, pollMs = 25_000
       prune();
       if (method === 'POST') {
         if (!online()) return reply(res, 503, { error: 'offline' });
-        active = { id, state: 'queued', expires: now() + TTL.queued, data };
+        if (guest) admissions.push({ client, at: now() });
+        active = { id, guestHash: guest ? credential : null, state: 'queued', expires: now() + TTL.queued, data };
         claim();
         return reply(res, 200, { state: active.state });
       }
       if (active !== job) return reply(res, 404, { error: 'missing' }); // expired or cancelled during upload
       active = null;
-      results.set(id, { state: 'done', expires: now() + TTL.done, data });
-      if (results.size > MAX_RESULTS) results.delete(results.keys().next().value);
+      const { guestHash } = job;
+      results.set(id, { guestHash, state: 'done', expires: now() + TTL.done, data });
+      const sameScope = [...results].filter(([, record]) => !!record.guestHash === !!guestHash);
+      if (sameScope.length > MAX_RESULTS) results.delete(sameScope[0][0]);
       return reply(res, 204);
     } finally {
       uploading = false;
