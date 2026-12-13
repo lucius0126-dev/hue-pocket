@@ -23,6 +23,7 @@ ASSETS = ['index.html', 'app.js', 'color.mjs', 'recommendations.mjs', 'style.css
 # User photos/backups, development files, and credentials are never copied.
 WARDROBE_FILES = [
     'index.html', 'app.js', 'domain.js', 'samples.js', 'styles.css', 'icon.svg',
+    'styling.css', 'styling.js', 'gallery-data.js', 'references.js', 'recommend.js', 'photo-color.js', 'weather.js',
     'background-removal.js', 'background-worker.js', 'background-math.js', 'photo-flow.js',
     'models/u2netp.onnx',
     'vendor/ort/ort.wasm.min.mjs',
@@ -30,7 +31,7 @@ WARDROBE_FILES = [
     'vendor/ort/ort-wasm-simd-threaded.wasm',
 ]
 WARDROBE_OPTIONAL_FILES = ['THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.txt']
-WARDROBE_DIRECTORIES = {'assets': {'.svg'}, 'licenses': {'.txt'}}
+WARDROBE_DIRECTORIES = {'assets': {'.svg', '.webp'}, 'licenses': {'.txt'}}
 KEYWORDS = re.compile(r'\b(colou?r\w*|palette\w*|paint\w*)\b', re.I)
 
 def copy_wardrobe(source, output):

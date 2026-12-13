@@ -1,4 +1,5 @@
 /** Shared data model for 隨身衣櫥. This module has no DOM dependencies. */
+import { CATALOG } from './gallery-data.js';
 export const CATEGORIES = Object.freeze(['上衣', '下身', '外套', '洋裝', '鞋履', '包款', '配件']);
 export const SEASONS = Object.freeze(['四季', '春秋', '夏季', '冬季']);
 export const COLORS = Object.freeze([
@@ -29,6 +30,7 @@ const SAMPLE_IMAGES = new Set([
   'skirt-black', 'coat-tan', 'dress-olive', 'sneakers-white', 'loafers-brown',
   'bag-tan', 'cap-navy',
 ].map(name => `./assets/${name}.svg`));
+for (const example of CATALOG) SAMPLE_IMAGES.add(example.image);
 let databasePromise;
 
 export function uid() {
