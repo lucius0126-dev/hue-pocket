@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -10,12 +11,15 @@ class CatalogTests(unittest.TestCase):
         items = []
         for path in (Path(__file__).resolve().parents[1]/'scripts').glob('catalog-*.json'):
             items.extend(json.loads(path.read_text(encoding='utf-8-sig')))
-        self.assertGreaterEqual(len(set(i['brand'] for i in items)),20)
+        counts = Counter(i['brand'] for i in items if not i.get('verifyPhoto'))
+        self.assertGreaterEqual(len(counts), 20)
+        self.assertTrue(all(n >= 10 for n in counts.values()))
         self.assertEqual(len(items),len(set(i['url'] for i in items)))
+        self.assertEqual(len(items),len(set(i['image'] for i in items)))
         for i in items:
             self.assertTrue(i['url'].startswith('https://'))
             self.assertTrue(i['source'].startswith('https://'))
-            self.assertTrue(not i.get('image') or i['image'].startswith('https://'))
+            self.assertTrue(i['image'].startswith('https://'))
             self.assertIn(i['category'], ['上衣','下身','外套','洋裝','鞋履','配件','包款'])
             self.assertRegex(i['colorHex'], r'^#[\da-fA-F]{6}$')
 
@@ -37,3 +41,14 @@ class CatalogTests(unittest.TestCase):
                 row=catalog.update(seed,last,'today',{'example.com':None})
                 self.assertEqual((row['price'],row['priceAt'],row['state']),(90,'yesterday','reference'))
                 self.assertEqual(row['availability'],'unknown')
+
+    def test_fresh_price_does_not_override_reviewed_image_with_a_different_colour(self):
+        seed = dict(brand='test', url='https://example.com/a', currency='TWD',
+                    price=120, image='https://example.com/item-red.png')
+        markup = '<script type="application/ld+json">' + json.dumps({
+            '@type': 'Product', 'name': 'item', 'image':'https://example.com/item-blue.png',
+            'offers': {'price':100, 'priceCurrency':'TWD'}
+        }) + '</script>'
+        with patch.object(catalog, 'fetch', return_value=(markup, seed['url'])):
+            row = catalog.update(seed, {}, 'today', {'example.com':None})
+        self.assertEqual((row['price'], row['priceAt'], row['image']), (100,'today',seed['image']))

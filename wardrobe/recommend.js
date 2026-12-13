@@ -11,7 +11,7 @@ const styles = [/襯衫|西裝|西褲|樂福|托特|皮帶/,/牛仔|丹寧|T\s*�
 function describe(i) {
   const model = byImage.get(i.image);
   if (model && model.category === i.category) return {...model,...i,shade:model.colorHex===i.colorHex?model.shade:i.color};
-  return {...i,style: STYLES[styles.findIndex(pattern => pattern.test(i.name))]};
+  return {...i,style: STYLES[styles.findIndex(pattern => pattern.test(i.name))] || i.outfitStyle};
 }
 
 // Hue on the colour wheel, chroma and lightness on a 0..1 scale.
@@ -99,10 +99,10 @@ function noise(seed,id) {
 
 // Build outfits around different focal pieces. Re-rank alternatives instead of
 // enumerating the cartesian product of all categories in a large closet.
-export function recommend(closet,{anchorId='',style='',season='',mode='',ownOnly=false,weather=null,page=0}={}) {
+export function recommend(closet,{anchorId='',style='',season='',mode='',ownOnly=false,includeSamples=true,weather=null,page=0}={}) {
   const own=closet.filter(i=>!ownOnly || i.source==='user').map(describe);
   const ids=new Set(own.map(i=>i.id));
-  const pool=ownOnly ? own : [...own,...CATALOG.filter(i=>!ids.has(i.id))];
+  const pool=ownOnly || !includeSamples ? own : [...own,...CATALOG.filter(i=>!ids.has(i.id))];
   const anchor=pool.find(i=>i.id===anchorId);
   const choices=new Map(), tones=new Map(), bonuses=new Map();
   for (const i of pool) {
@@ -126,6 +126,10 @@ export function recommend(closet,{anchorId='',style='',season='',mode='',ownOnly
       for(const i of choices.get(cat)||[]) {
         const t=tones.get(i);
         let score=bonuses.get(i)+(i.style===target?5:i.style?-1:1);
+        if (anchor?.source==='catalog' && i.source==='catalog' && anchor.currency===i.currency && anchor.price>0 && i.price>0) {
+          // Prefer similar price tiers, but let the shopper choose a hard per-item limit.
+          score-=Math.min(6,Math.abs(Math.log2(i.price/anchor.price))*1.3);
+        }
         if (selected.length) {
           const focal=tones.get(colorBase||selected[0]);
           const palette=mode==='對比點綴' && isBody(i) ? '同色層次' : mode;

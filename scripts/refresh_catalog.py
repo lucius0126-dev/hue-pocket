@@ -4,6 +4,8 @@ Run once in the Pages build. Only parse product data made available in
 ordinary public HTML. Never save product images, cookies, or visitor data.
 """
 from concurrent.futures import ThreadPoolExecutor
+from collections import defaultdict
+from time import monotonic, sleep
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
@@ -167,12 +169,14 @@ def update(seed, previous, stamp, policies):
                 row.update(price=fresh['price'],priceAt=stamp)
             if 'availability' in fresh:
                 row['availability']=fresh['availability']
-            # Preserve reviewed model/color images; allow changed paths on the same CDN only.
-            if fresh.get('image') and urlsplit(fresh['image']).netloc==urlsplit(seed.get('image') or '').netloc:
-                row['image']=fresh['image']
+            # A page's default image may be a different colourway. Keep the
+            # reviewed photo URL paired with this specific product.
     except HTTPError as exc:
         if exc.code in (404,410):
             row.update(state='removed',availability='soldout')
+        if exc.code == 429:
+            policies[loc.netloc] = RobotFileParser()
+            policies[loc.netloc].disallow_all = True
     except Exception as exc:
         print('Product metadata unavailable:',seed['brand'],type(exc).__name__)
     return row
@@ -184,7 +188,7 @@ def refresh_catalog(source, output, live=True):
     for group in groups:
         path=source/'scripts'/('catalog-'+group+'.json')
         for entry in json.loads(path.read_text(encoding='utf-8-sig')):
-            if not entry['url'].startswith('https://') or not re.fullmatch('#[0-9a-fA-F]{6}',entry['colorHex']):
+            if not all(entry.get(key,'').startswith('https://') for key in ('url','image','source')) or not re.fullmatch('#[0-9a-fA-F]{6}',entry['colorHex']):
                 raise ValueError('Review catalog metadata: '+entry['brand'])
             rows.append({**entry,'group':group})
     previous={}
@@ -194,10 +198,29 @@ def refresh_catalog(source, output, live=True):
         except Exception:
             pass
     stamp=datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    hosts=sorted({urlsplit(row['url']).netloc for row in rows})
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        policies=dict(zip(hosts,pool.map(lambda host: allowed('https://'+host),hosts)))
-        items=list(pool.map(lambda row:update(row,previous.get(row['url'],{}),stamp,policies),rows))
+    by_host=defaultdict(list)
+    for idx, row in enumerate(rows):
+        by_host[urlsplit(row['url']).netloc].append((idx,row))
+    items=[None]*len(rows)
+    deadline=monotonic()+260
+    def refresh_host(host):
+        blocked=RobotFileParser()
+        blocked.disallow_all=True
+        rule=allowed('https://'+host) if live and monotonic()<deadline else blocked
+        policies={host:rule}
+        interval=max(.4,(rule.crawl_delay(USER_AGENT) or 0) if rule else 0)
+        start=0
+        for idx,row in by_host[host]:
+            # One request at a time per store. Retain dated prices when a
+            # host rate limits the build or a slow origin uses its time budget.
+            if max(start,monotonic())>=deadline:
+                policies[host]=blocked
+            if policies[host] is not blocked and (not policies[host] or policies[host].can_fetch(USER_AGENT,row['url'])):
+                sleep(max(0,start-monotonic()))
+                start=monotonic()+interval
+            items[idx]=update(row,previous.get(row['url'],{}),stamp,policies)
+    with ThreadPoolExecutor(max_workers=9) as pool:
+        list(pool.map(refresh_host,sorted(by_host,key=lambda host:-len(by_host[host]))))
     data={'checkedAt':stamp,'items':items}
     (output/'wardrobe'/'products.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
     print('Catalog:',len(set(i['brand'] for i in items)),'brands,',len(items),'products,',

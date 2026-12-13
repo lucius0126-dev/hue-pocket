@@ -249,7 +249,7 @@ function exportBackup() {
 document.addEventListener('click', async event => {
   const el=event.target.closest('[data-action]');if(!el)return;
   const {action,id,value,date}=el.dataset;
-  if(['shop-group','retry-products','match-product'].includes(action))return shop.act(el.dataset);
+  if(['shop-group','retry-products','match-product','shop-more','shop-look'].includes(action))return shop.act(el.dataset);
   if(action==='measures')return measurementsDialog(openModal);
   if(action==='erase-measures'){
     if(!confirm('清除這台裝置上儲存的全部身形尺寸和版型偏好？'))return;
@@ -321,7 +321,7 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', async event => {
   if(event.target.dataset.shop)return shop.change(event.target);
-  if(event.target.dataset.pair)return shop.pair(Number(event.target.dataset.pair),event.target.value);
+  if(event.target.dataset.pair)return shop.setPairOption(event.target);
   if(event.target.dataset.fit) return styling.change(event.target);
   if(event.target.id==='season-filter') {season=event.target.value;render();}
   if(event.target.id==='sort-filter') {sort=event.target.value;render();}
