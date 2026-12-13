@@ -1,6 +1,7 @@
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=cuts1';
 import { createPublicClient, latestPublic } from './public-tryon.js?v=cuts1';
 import { allowedKind, garmentKind } from './garment-kinds.js';
+import { setupPhotoSave } from './tryon-save.js';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js?v=studio3';
 import { productImage } from './gallery-data.js';
 
@@ -37,7 +38,7 @@ dialog.id='wear-preview';
 dialog.setAttribute('aria-labelledby','wear-title');
 const find=s=>dialog.querySelector(s);
 let view=0, items=[], session=null, timer, selected='profile', upload='', variant=0, pending='';
-let guest=false;
+let guest=false,releasePhoto;
 function message(text,type=''){
   const box=find('.wear-status');
   if(box){box.textContent=text;box.dataset.kind=type;}
@@ -48,6 +49,7 @@ function error(e){
 }
 function reset(){
   view++;clearTimeout(timer);
+  releasePhoto?.();releasePhoto=undefined;
   dialog.replaceChildren();
 }
 function draw(title,html){
@@ -332,10 +334,13 @@ function watch(id){
 function done(id,result){
   const v=draw('試穿結果',`
     <img id="wear-result" alt="AI 全身穿搭試穿照">
-    <p class="wear-small">AI 試穿示意圖最多保留 15 分鐘。請長按圖片或點下方按鈕儲存。</p>
-    <a id="wear-save" class="wear-btn wear-go" download="wardrobe-tryon.jpg">儲存試穿照</a>
+    <p class="wear-small" id="wear-save-hint" aria-live="polite"></p>
+    ${button('save','儲存到相簿',true)}
+    <a id="wear-download" class="wear-btn wear-go" hidden>下載試穿照</a>
     <div class="wear-row">${items.length?button('again','回到試穿'):''}${button('remove','刪除結果')}</div>${statusBox}`);
-  find('#wear-result').src=result.image;find('#wear-save').href=result.image;
+  const image=find('#wear-result');
+  image.src=result.image;
+  releasePhoto=setupPhotoSave({image,button:find('#wear-save'),hint:find('#wear-save-hint'),download:find('#wear-download')});
   action('again',()=>{variant=variant?0:1;choose();});
   action('remove',async()=>{
     try{await session.discard(id);if(!guest&&latest()===id)write(RECENT,'');

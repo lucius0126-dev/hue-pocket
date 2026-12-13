@@ -35,6 +35,8 @@ body:has(#wear-preview[open]){overflow:hidden}
 #wear-preview .wear-cuts select{margin-top:4px;color:#252321;padding-inline:8px}
 #wear-strip img{width:clamp(54px,18vw,80px);height:90px;object-fit:contain;background:#f8f6f4;flex:none;font-size:12px}
 #wear-result{width:100%;height:auto;max-height:54vh;max-height:54dvh;object-fit:contain;background:#f7f5f2}
+#wear-preview #wear-result{-webkit-touch-callout:default;pointer-events:auto;user-select:auto;-webkit-user-select:auto}
+#wear-result.wear-manual-save{max-height:none}
 #wear-thumb{height:115px;max-width:100%;object-fit:contain;margin:10px auto 0}
 @media(max-width:420px){#wear-preview .wear-body{padding:16px;gap:12px}#wear-preview>header{padding:7px 8px 7px 16px}}
 @media(prefers-reduced-motion:reduce){#wear-preview .wear-status[data-kind="waiting"]::before{animation:none}}

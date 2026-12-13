@@ -22,7 +22,7 @@ ASSETS = ['index.html', 'app.js', 'color.mjs', 'recommendations.mjs', 'style.css
 # Only the deployable wardrobe runtime belongs in the shared public site.
 # User photos/backups, development files, and credentials are never copied.
 WARDROBE_FILES = [
-    'studio-gallery.js', 'studio-gallery.css', 'public-tryon.js', 'public-key.js', 'garment-kinds.js',
+    'studio-gallery.js', 'studio-gallery.css', 'public-tryon.js', 'public-key.js', 'garment-kinds.js', 'tryon-save.js',
     'index.html', 'app.js', 'domain.js', 'samples.js', 'styles.css', 'icon.svg',
     'fashion.css', 'details.css', 'styling.css', 'styling.js', 'gallery-data.js', 'references.js', 'recommend.js', 'photo-color.js', 'weather.js',
     'shopping.js', 'shopping.css', 'measurements.js', 'tryon.js', 'tryon.css', 'tryon-transport.js', 'tryon-passkey.js',
