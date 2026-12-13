@@ -1,6 +1,6 @@
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=fit2';
 import { createPublicClient, latestPublic } from './public-tryon.js';
-import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js';
+import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js?v=studio3';
 import { productImage } from './gallery-data.js';
 
 const PAIR='wardrobe.tryon.key.v1', RECENT='wardrobe.tryon.latest.v1';
@@ -14,21 +14,21 @@ const errors={
   limit:'目前試穿次數已達上限，請稍後再試。',
   unavailable:'此瀏覽器或通行密鑰尚未支援加密解鎖。請使用新版 Safari 或 Chrome 及支援 PRF 的通行密鑰。',
   cancelled:'已取消系統驗證，配對設定沒有變更。',
-  unlock:'無法解鎖，請選擇配對時建立的通行密鑰。更換裝置時請用筆電重新配對。',
+  unlock:'無法解鎖，請選擇配對時建立的通行密鑰。更換裝置時請重新配對。',
   pose:'臉部角度太大，無法可靠對齊人像。請重新生成或更換搭配。',
-  auth:'配對碼無效。請用手機相機重新掃描筆電上的配對碼。',
-  offline:'電腦離線或已暫停。請確認筆電已喚醒、連網，並開啟桌面的「啟動或恢復」。',
-  busy:'電腦正在處理另一套穿搭，請稍後再試。',
+  auth:'配對碼無效。請重新掃描配對 QR Code。',
+  offline:'試穿服務暫時無法使用，請稍後再試。',
+  busy:'系統忙碌中，請稍後再試。',
   missing:'這次試穿已過期或中斷。請回到穿搭重新生成。',
   large:'照片總容量過大，請減少單品或改用較小的照片。',
   count:'請選擇 1 到 8 件單品。',
   image:'無法讀取照片，請換一張 JPG、PNG 或 WebP 照片。',
-  profile:'找不到筆電的人像，請先選示範模特兒。',
+  profile:'專屬模特兒暫時無法使用，請改選示範模特兒。',
   product:'有商品照片暫時無法取得，請稍後重試或更換單品。',
-  paused:'電腦已暫停接收試穿，請先恢復。',
-  clock:'手機與筆電時間不同步，請開啟自動校時。',
+  paused:'試穿服務已暫停，請稍後再試。',
+  clock:'請確認裝置已開啟自動校時。',
   storage:'無法儲存配對資訊，請允許瀏覽器使用網站儲存空間。',
-  render:'電腦生成失敗。請關閉占用顯示卡的程式後重試。',
+  render:'這次試穿未完成，請稍後重試。',
   network:'連線中斷，請稍後重試。已送出的任務可在「試穿設定與結果」找回。'
 };
 const dialog=document.createElement('dialog');
@@ -42,7 +42,7 @@ function message(text,type=''){
   if(box){box.textContent=text;box.dataset.kind=type;}
 }
 function error(e){
-  const publicText={offline:'試穿電腦目前離線，請稍後再試。',auth:'找不到這次試穿的存取資料。請重新送出穿搭。',render:'這次生成未完成，請稍後重試。',clock:'請確認你的裝置使用自動校時。',storage:'請允許此網站儲存試穿紀錄。'};
+  const publicText={auth:'找不到這次試穿的存取資料。請重新送出穿搭。',storage:'請允許此網站儲存試穿紀錄。'};
   message((guest&&publicText[e.message])||errors[e.message]||errors.network,'error');
 }
 function reset(){
@@ -61,28 +61,28 @@ const statusBox='<div class="wear-status" role="status" aria-live="polite"></div
 const button=(id,name,primary=false)=>`<button class="wear-btn ${primary?'wear-go':''}" type="button" id="wear-${id}">${name}</button>`;
 const action=(id,cb)=>{const b=find('#wear-'+id);if(b)b.onclick=cb;};
 function checkStatus(v,client){
-  message('正在連線到試穿電腦…','waiting');
+  message('正在確認試穿服務…','waiting');
   client.status().then(s=>{
     if(view!==v)return;
     if(!s.online)error(Error('offline'));
-    else message(s.busy?errors.busy:'電腦已連線，可以試穿。',s.busy?'error':'online');
+    else message(s.busy?errors.busy:'可以試穿。',s.busy?'error':'online');
     if(!s.online||s.busy)timer=setTimeout(()=>checkStatus(v,client),12000);
   }).catch(e=>{if(view===v)error(e);});
 }
 function pair(code=''){
   guest=false;
   if(isLocked(read(PAIR)))return locked();
-  const v=draw('配對試穿電腦',`
-    <p>在筆電桌面開啟「隨身衣櫥試穿」資料夾，點「手機配對」。用手機相機掃描 QR Code，或在下方貼上配對碼。</p>
+  const v=draw('私人試穿配對',`
+    <p>請掃描私人試穿的 QR Code，或在下方貼上配對碼。</p>
     <label>私人配對碼<input id="wear-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="貼上配對碼"></label>
-    <p class="wear-small">只配對自己的電腦。此瀏覽器會記住金鑰，請勿在共用裝置上配對。</p>
+    <p class="wear-small">此瀏覽器會記住配對金鑰，請勿在共用裝置上配對。</p>
     ${statusBox}${button('pair','確認配對',true)}`);
   const input=find('#wear-key');
   input.value=code;
   action('pair',async()=>{
     const key=input.value.trim();
     find('#wear-pair').disabled=true;
-    message('正在確認配對，首次連線可能需要約一分鐘…','waiting');
+    message('正在確認配對…','waiting');
     try{
       const client=await connect(key);
       await client.status();
@@ -93,7 +93,7 @@ function pair(code=''){
   if(code && !read(PAIR))find('#wear-pair').click();
 }
 function forget(){
-  if(!confirm('從此瀏覽器移除配對金鑰與試穿紀錄？下次須重新掃描筆電的 QR Code。系統儲存的通行密鑰可在裝置密碼設定中移除。'))return;
+  if(!confirm('從此瀏覽器移除配對金鑰與試穿紀錄？下次須重新掃描配對 QR Code。系統儲存的通行密鑰可在裝置密碼設定中移除。'))return;
   write(PAIR,'');write(RECENT,'');session=null;dialog.close();
 }
 function protect(key,client,newPair){
@@ -128,10 +128,10 @@ function protect(key,client,newPair){
 function locked(){
   const sealed=read(PAIR);
   session=null;upload='';
-  const v=draw('解鎖試穿電腦',`
+  const v=draw('解鎖私人試穿',`
     <p>配對已上鎖。請使用這台手機的通行密鑰驗證，才能傳送穿搭或查看結果。</p>
     ${statusBox}${button('unlock','Face ID 或指紋解鎖',true)}
-    <p class="wear-small">手機系統也可能提供裝置密碼。若已遺失通行密鑰，可移除此配對後重新掃描筆電上的 QR Code。</p>
+    <p class="wear-small">手機系統也可能提供裝置密碼。若已遺失通行密鑰，可移除此配對後重新掃描配對 QR Code。</p>
     ${button('forget','移除此裝置的配對')}`);
   action('forget',forget);
   action('unlock',async()=>{
@@ -152,8 +152,8 @@ function settings(paired=false){
     ${statusBox}
     ${latest()?button('latest','查看最近一次試穿',true):''}
     ${secured?'<p class="wear-small">已啟用通行密鑰，關閉試穿後重新上鎖。</p>':button('protect','設定 Face ID 或指紋解鎖',true)}
-    <p>在「推薦」、「選品」的搭配或「試搭」點試穿。試穿時請讓電腦保持登入、連網且不休眠。</p>
-    <p class="wear-small">任務與圖片加密傳送。結果在中繼暫存最多 15 分鐘，請及時儲存。電腦桌面的「隨身衣櫥試穿」可暫停或恢復接收。</p>
+    <p>在「推薦」、「選品」或「試搭」中選擇穿搭，再點「試穿」。</p>
+    <p class="wear-small">照片會加密上傳。試穿結果最多保留 15 分鐘，請及時儲存。</p>
     ${paired?button('browse','看穿搭推薦',true):button('refresh','重新檢查連線')}
     ${button('forget','解除這台手機的配對')}`);
   action('refresh',()=>settings());
@@ -168,7 +168,7 @@ function choose(){
   const v=draw('整套試穿',`
     <div id="wear-strip"></div>
     <label>模特兒<select id="wear-person">
-      <option value="profile">筆電上的專屬模特兒</option>
+      <option value="profile">專屬模特兒</option>
       <option value="sample">示範模特兒</option>
       <option value="photo">這次使用其他照片</option>
     </select></label>
@@ -193,7 +193,7 @@ function choose(){
     find('#wear-thumb').hidden=!upload;
     if(upload)find('#wear-thumb').src=upload;
     find('#wear-start').disabled=custom&&!upload;
-    find('#wear-help').textContent=(selected==='profile'?'專屬人像保留在筆電。':custom?'本次人像只用於這次試穿。':'')+'單品和自選照片會加密傳給配對電腦。試穿僅供搭配參考，尺寸與細節以實物為準。';
+    find('#wear-help').textContent=(custom?'自選人像只用於本次試穿。':'')+'選用的照片會加密上傳。試穿僅供搭配參考，尺寸與細節以實物為準。';
   }
   model.onchange=showModel;showModel();
   file.onchange=async()=>{
@@ -221,11 +221,11 @@ function studioPage(){
     </div>
     ${hasItems?'<div id="wear-strip"></div>':''}
     ${statusBox}
-    ${hasItems?'<p class="wear-small">選用的單品會加密傳到站方的試穿電腦處理。請勿選入私人或敏感照片。結果最多保留 15 分鐘。</p>':''}
+    ${hasItems?'<p class="wear-small">單品照片會加密上傳，請勿選用私人或敏感照片。結果最多保留 15 分鐘。</p>':''}
     ${hasItems?button('start','生成試穿照',true):''}
     ${latestPublic()?button('public-result','上次試穿結果',!hasItems):''}
     ${!hasItems?button('looks','選穿搭試穿',!latestPublic()):''}
-    ${button('private',hasItems?'使用私人模特兒':'私人試穿與電腦配對')}`);
+    ${button('private',hasItems?'使用私人模特兒':'私人試穿配對')}`);
   for(const item of items){
     const img=new Image();img.alt=item.category;img.title=item.name;img.referrerPolicy='no-referrer';
     img.src=productImage(item.image||'');find('#wear-strip').append(img);
@@ -237,11 +237,10 @@ function studioPage(){
   if(items.length>8){find('#wear-start').disabled=true;error(Error('count'));return;}
   checkStatus(v,session);
 }
+const processing='系統運算中';
 function waiting(){
-  const v=draw('試穿進度',`${statusBox}
-    <p>筆電生成一套約需 30 至 60 秒。專屬模特兒會再處理臉部細節，下載商品與連線還需一些時間。</p>
-    <p class="wear-small">可以先關閉視窗，在「設定」的「試穿設定與結果」查看進度。生成後請在 15 分鐘內儲存。</p>
-    ${button('back','先關閉視窗')}`);
+  const v=draw('試穿進度',statusBox+button('back','先關閉視窗'));
+  message(processing,'waiting');
   action('back',()=>dialog.close());
   return v;
 }
@@ -255,18 +254,16 @@ function failure(e){
   action('back',()=>items.length?choose():settings());action('repair',()=>pair());
 }
 async function submit(){
-  if(pending){message('正在傳送上一套穿搭，請稍候。','waiting');return;}
+  if(pending){message(processing,'waiting');return;}
   const id=jobId(),v=waiting(),client=session;
   const prior=read(RECENT);
   const hold=e=>e.preventDefault();
   dialog.addEventListener('cancel',hold);
   find('.wear-x').disabled=true;
   find('#wear-back').disabled=true;
-  find('.wear-small').textContent='請等電腦接收這套穿搭後再關閉視窗。';
   const request={preset:selected,variant};
   if(selected==='photo')request.model=upload;
   pending=id;
-  message('正在準備照片…','waiting');
   try{
     request.items=await outfit(items);
     if(v!==view)return;
@@ -274,7 +271,6 @@ async function submit(){
     if(v!==view)return;
     if(!s.online)throw Error('offline');
     if(s.busy)throw Error('busy');
-    message('正在加密並傳給電腦…','waiting');
     if(!guest)write(RECENT,id+'.'+Date.now());
     await client.send(id,request);
     if(v===view)watch(id);
@@ -287,7 +283,6 @@ function watch(id){
   if(!id)return settings();
   const v=waiting(),client=session;
   let retry=0;
-  message('正在讀取試穿進度…','waiting');
   async function poll(){
     if(v!==view)return;
     try{
@@ -295,8 +290,8 @@ function watch(id){
       if(v!==view)return;
       if(result.error){if(!guest&&latest()===id)write(RECENT,'');return failure(Error(result.error));}
       if(result.state==='done')return done(id,result);
+      if(retry)message(processing,'waiting');
       retry=0;
-      message(result.state==='queued'?'已送出，等待電腦接收…':'筆電正在生成整套穿搭…','waiting');
     }catch(e){
       if(v!==view)return;
       if(!guest&&e.message==='missing'&&pending!==id&&latest()===id)write(RECENT,'');
@@ -310,7 +305,7 @@ function watch(id){
 function done(id,result){
   const v=draw('試穿結果',`
     <img id="wear-result" alt="AI 全身穿搭試穿照">
-    <p class="wear-small">AI 試穿示意 · 電腦處理 ${Number(result.seconds)||0} 秒。長按圖片或點下方按鈕儲存，結果最多保留 15 分鐘。</p>
+    <p class="wear-small">AI 試穿示意圖最多保留 15 分鐘。請長按圖片或點下方按鈕儲存。</p>
     <a id="wear-save" class="wear-btn wear-go" download="wardrobe-tryon.jpg">儲存試穿照</a>
     <div class="wear-row">${items.length?button('again','回到試穿'):''}${button('remove','刪除結果')}</div>${statusBox}`);
   find('#wear-result').src=result.image;find('#wear-save').href=result.image;

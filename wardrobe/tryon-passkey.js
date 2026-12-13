@@ -55,7 +55,7 @@ export async function sealPairing(rawKey){
     const salt=random(32),iv=random(12);
     const credential=await navigator.credentials.create({publicKey:{
       challenge:random(32),rp:{id:location.hostname,name:'隨身衣櫥'},
-      user:{id:random(32),name:'隨身衣櫥',displayName:'試穿電腦配對'},
+      user:{id:random(32),name:'隨身衣櫥',displayName:'私人試穿配對'},
       pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
       authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'required',requireResidentKey:true,userVerification:'required'},
       attestation:'none',timeout:60000,extensions:extensions(salt)
