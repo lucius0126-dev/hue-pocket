@@ -1,5 +1,5 @@
 import { publicKeyJwk } from './public-key.js';
-import { allowedKind, coverageFor } from './garment-kinds.js?v=angles1';
+import { allowedKind, coverageFor } from './garment-kinds.js?v=daily1';
 import { completedResult, pendingResult } from './tryon-result.js';
 
 const url='https://bidezato-wardrobe-tryon.onrender.com/v1/public';

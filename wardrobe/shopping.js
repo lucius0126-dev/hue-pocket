@@ -1,6 +1,6 @@
 import { CATEGORIES } from './domain.js';
 import { STYLES, productImage } from './gallery-data.js';
-import { recommend } from './recommend.js?v=closetFilter1';
+import { recommend } from './recommend.js?v=daily1';
 import { productId } from './saved-products.js';
 import { colorFamily } from './photo-color.js';
 import { summary } from './measurements.js';

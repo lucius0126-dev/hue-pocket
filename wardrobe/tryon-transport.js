@@ -1,5 +1,5 @@
 import { productImage } from './gallery-data.js';
-import { coverageFor, garmentKind } from './garment-kinds.js?v=angles1';
+import { coverageFor, garmentKind } from './garment-kinds.js?v=daily1';
 import { completedResult, pendingResult } from './tryon-result.js';
 
 const endpoint = 'https://bidezato-wardrobe-tryon.onrender.com/v1';

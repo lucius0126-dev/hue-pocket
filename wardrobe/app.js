@@ -1,11 +1,11 @@
-import { createShop } from './shopping.js?v=closetFilter1';
+import { createShop } from './shopping.js?v=daily1';
 import { isSavedProduct, resolveProduct, withSavedProducts } from './saved-products.js';
-import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=closetFilter1';
+import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=daily1';
 import { initStudioGallery } from './studio-gallery.js?v=fitmodel1';
 import { measurementsDialog, storeMeasurements } from './measurements.js';
 import { productImage } from './gallery-data.js';
-import { createStyling } from './styling.js?v=closetFilter1';
-import { SHOWCASES, sampleById, withSavedSamples } from './recommend.js?v=closetFilter1';
+import { createStyling } from './styling.js?v=daily1';
+import { SHOWCASES, sampleById, withSavedSamples } from './recommend.js?v=daily1';
 import { detectPhotoColor } from './photo-color.js';
 import { CATEGORIES, SEASONS, COLORS, uid, todayLocal, loadState, saveState, validateBackup, deleteItem, deleteOutfit, getStats, getItemWearCount } from './domain.js';
 import { createDemoState } from './samples.js';
@@ -72,7 +72,7 @@ function catalogChanged(optional=false) {
   if (!state || view==='shop')return;
   const key=location.hash.slice(1);
   if (optional && (key!=='samples'||document.activeElement?.matches('[data-fit]')))return;
-  if (key==='samples'||key==='styling'||(!optional && state.items.some(isSavedProduct))) {
+  if (key==='samples'||key==='looks'||key==='styling'||(!optional && state.items.some(isSavedProduct))) {
     render();
   } else {
     const link=document.querySelector('[data-action="open-gallery"][data-value="全部"],.fit-modes a[href="#samples"]');
@@ -313,7 +313,7 @@ document.addEventListener('click', async event => {
     location.hash='styling';return;
   }
   if(action==='inspire' && isSavedProduct(displayItem(findItem(id)))){toast('品牌商品尚未載入或已下架，請選其他單品。');return;}
-  if(['open-gallery','gallery-source','gallery-category','gallery-more','retry-gallery','inspire','refresh-looks','try-look','tryon-look','allow-gallery','clear-anchor','locate','clear-weather'].includes(action)) return styling.act(el.dataset);
+  if(['look-source','next-examples','open-gallery','gallery-source','gallery-category','gallery-more','retry-gallery','inspire','refresh-looks','try-look','tryon-look','allow-gallery','clear-anchor','locate','clear-weather'].includes(action)) return styling.act(el.dataset);
   if(action==='detect-color') {
     const form=$('#item-form');
     el.disabled=true;

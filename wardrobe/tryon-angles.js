@@ -90,6 +90,7 @@ export function angleJobs({id,result,client,newId,active,wait=delay}){
       if(post)await Promise.allSettled([post]);
     }
     let retries=0;
+    const started=Date.now();
     for(;;){
       check();
       try{
@@ -109,7 +110,8 @@ export function angleJobs({id,result,client,newId,active,wait=delay}){
         if(e.message!=='network'&&!(e instanceof TypeError))throw e;
         if(++retries>=4)throw Error('network');
       }
-      await wait(retries?3600:1600);
+      const elapsed=Date.now()-started;
+      await wait(retries?3600:elapsed>=13000 && elapsed<30000?750:1600);
     }
   }
   function get(angle,allowSubmit=false){

@@ -4,7 +4,7 @@ const kinds = new Map([
   ['下身', new Set(['短裙','迷你裙','長裙','中長裙','裙','短褲','牛仔褲','褲','寬褲','長褲','寬鬆長褲','米色寬鬆長褲'])],
   ['外套', new Set(['長袖外套','短袖外套','背心','長大衣','長袖毛絨外套'])],
   ['鞋履', new Set(['白色運動鞋','黑色運動鞋','運動鞋','瑪莉珍鞋','靴子','樂福鞋','高跟鞋'])],
-  ['配件', new Set(['太陽眼鏡','眼鏡','帽子','棒球帽','紅色棒球帽','項鍊','耳環','胸針'])],
+  ['配件', new Set(['太陽眼鏡','眼鏡','帽子','棒球帽','紅色棒球帽','絲巾','水藍絲巾','圍巾','項鍊','耳環','胸針'])],
 ]);
 
 // These gallery photos have known sleeve lengths even when their labels
@@ -39,6 +39,27 @@ export function capKind(item) {
     return red ? '紅色棒球帽' : '棒球帽';
   }
   if (/帽子|漁夫帽|草帽|毛帽|貝雷帽|遮陽帽|針織帽|禮帽|報童帽|寬簷帽|冷帽|護耳帽|棉帽|休閒帽|\b(?:hat|beanie)\b/i.test(label)) return '帽子';
+  return null;
+}
+
+// Saved demo pieces retain their photo and ID even if cut/shade are dropped.
+function demoScarf(item) {
+  if (item.source!=='demo') return;
+  return /^\.\/assets\/gallery\/accessory-(1[3-8])\.webp$/.exec(item.image)?.[1]
+    ?? /^gallery-accessory-(1[3-8])$/.exec(item.id)?.[1];
+}
+
+export function scarfKind(item) {
+  if (item?.category!=='配件') return null;
+  const label=[item.name,item.cut].filter(v=>typeof v==='string').join(' ').normalize('NFKC');
+  const compact=label.replace(/[\s·・‐‑–—_-]+/g,'');
+  // Exclude scarf hardware, hair accessories and towels, including product titles
+  // such as "Trio L'Enseigne du Sellier絲巾環" in the live Hermès catalog.
+  if (/(?:[絲丝方領领圍围]巾|[圍围]脖)(?:專用|专用|造型|式)?(?:扣|環|环|圈|夾|夹|釦|別針|别针|收納|收纳|髮|发|胸針|胸针|項鍊|项链|手鍊|手链)|毛巾|浴巾|手帕|擦手|口水巾/.test(compact)
+      || /\b(?:scarf|scarves|twilly|foulard)[\s-]+(?:rings?|clips?|pins?|holders?|buckles?|brooch(?:es)?|ties|scrunchies|necklaces?)\b/i.test(label)) return null;
+  if (demoScarf(item) || /[絲丝領领方]巾/.test(compact)
+      || /\b(?:silk[\s-]+(?:square[\s-]+)?scar(?:f|ves)|square[\s-]+scar(?:f|ves)|twilly|foulard|neckerchief|bandana)\b/i.test(label)) return '絲巾';
+  if (/[圍围](?:巾|脖)|\b(?:scar(?:f|ves)|mufflers?)\b/i.test(label)) return '圍巾';
   return null;
 }
 
@@ -112,6 +133,9 @@ export function garmentKind(item) {
     const known=galleryTop(item.image);
     if (known) return known;
   }
+  const scarf=scarfKind(item);
+  if (scarf==='絲巾' && (demoScarf(item)==='15' || /水[藍蓝]色?\s*[絲丝]巾/.test(name))) return '水藍絲巾';
+  if (scarf) return scarf;
   if (typeof name !== 'string') return;
   const label = name.replace(/\s+/g, '');
   if (category === '上衣') {

@@ -1,9 +1,9 @@
-import { angleJobs } from './tryon-angles.js';
-import { addPricePanel, rememberLabels, dropLabels, showLabels, getLookbookItems } from './brand-labels.js?v=closetFilter1';
+import { angleJobs } from './tryon-angles.js?v=daily1';
+import { addPricePanel, rememberLabels, dropLabels, showLabels, getLookbookItems } from './brand-labels.js?v=daily1';
 import { createLookbook, attachLookbook } from './tryon-lookbook.js?v=brands40';
-import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=angles1';
-import { createPublicClient, latestPublic } from './public-tryon.js?v=demand1';
-import { allowedKind, garmentKind, coverageFor } from './garment-kinds.js?v=angles1';
+import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=daily1';
+import { createPublicClient, latestPublic } from './public-tryon.js?v=daily1';
+import { allowedKind, garmentKind, coverageFor } from './garment-kinds.js?v=daily1';
 import { setupPhotoSave } from './tryon-save.js?v=lookbook1';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js?v=studio3';
 import { productImage } from './gallery-data.js';
@@ -45,6 +45,16 @@ dialog.setAttribute('aria-labelledby','wear-title');
 const find=s=>dialog.querySelector(s);
 let view=0, items=[], session=null, timer, selected='profile', upload='', variant=0, pending='';
 let guest=false,manualCoverage=false,releasePhoto;
+// The public client already retains one short-lived, encrypted result. This
+// tab remembers only its request digest. Always recheck access and expiry.
+let lastStudio;
+async function studioDigest(request,snapshot){
+  const labels=snapshot.map(({id,source,name,brand,price,url,image})=>
+    [id,source,name,brand,price,url,source==='catalog'?image:null]);
+  const data=new TextEncoder().encode(JSON.stringify([request,labels]));
+  const bytes=await crypto.subtle.digest('SHA-256',data);
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
 function message(text,type=''){
   const box=find('.wear-status');
   if(box){box.textContent=text;box.dataset.kind=type;}
@@ -174,6 +184,7 @@ function settings(paired=false){
   checkStatus(v,session);
 }
 const cuts=new Map([
+  ['配件',[['絲巾','絲巾'],['水藍絲巾','水藍絲巾'],['圍巾','圍巾'],['太陽眼鏡','太陽眼鏡'],['眼鏡','眼鏡'],['帽子','帽子'],['棒球帽','棒球帽'],['紅色棒球帽','紅色棒球帽'],['項鍊','項鍊'],['耳環','耳環'],['胸針','胸針']]],
   ['上衣',[['長袖上衣','長袖上衣'],['長袖條紋衫','長袖條紋衫'],['短袖上衣','短袖上衣'],['無袖上衣','無袖上衣']]],
   ['下身',[['長裙','長裙'],['中長裙','中長裙'],['短裙','短裙'],['迷你裙','迷你裙'],['裙','裙子'],['長褲','長褲'],['寬鬆長褲','寬鬆長褲'],['褲','其他褲款'],['牛仔褲','牛仔褲'],['短褲','短褲']]],
   ['外套',[['長袖外套','長袖外套'],['長袖毛絨外套','長袖毛絨外套'],['短袖外套','短袖外套'],['背心','無袖背心'],['長大衣','長大衣']]]
@@ -322,12 +333,30 @@ async function submit(){
   try{
     request.items=await outfit(snapshot);
     if(v!==view)return;
+    const digest=isPublic?await studioDigest(request,snapshot):null;
+    if(v!==view)return;
+    if(isPublic && lastStudio?.digest===digest && lastStudio.id===latestPublic()){
+      const previous=lastStudio.id;
+      try{
+        const priorResult=await client.read(previous);
+        if(v!==view)return;
+        if(!priorResult.error && latestPublic()===previous){
+          if(priorResult.state!=='done')return watch(previous);
+          if(priorResult.expiresAt>Date.now())return done(previous,priorResult);
+        }
+      }catch(e){
+        if(!['missing','auth'].includes(e.message))throw e;
+      }
+      if(v!==view)return;
+      lastStudio=undefined;
+    }
     const s=await client.status();
     if(v!==view)return;
     if(!s.online)throw Error('offline');
     if(s.busy)throw Error('busy');
     if(!guest)write(RECENT,id+'.'+Date.now());
     await client.send(id,request);
+    if(isPublic)lastStudio={id,digest};
     rememberLabels(id,snapshot,isPublic);
     if(v===view)watch(id);
   }catch(e){
@@ -339,6 +368,7 @@ function watch(id){
   if(!id)return settings();
   const v=waiting(),client=session;
   let retry=0;
+  const started=Date.now();
   async function poll(){
     if(v!==view)return;
     try{
@@ -354,7 +384,8 @@ function watch(id){
       if(['auth','missing'].includes(e.message)||++retry>=5)return failure(e);
       message('網路不穩定，正在重新連線…','waiting');
     }
-    timer=setTimeout(poll,retry?4500:2400);
+    const elapsed=Date.now()-started;
+    timer=setTimeout(poll,retry?4500:elapsed>=17500 && elapsed<36000?750:2400);
   }
   poll();
 }

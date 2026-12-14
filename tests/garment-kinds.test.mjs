@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowedKind, coverageFor, garmentKind } from '../wardrobe/garment-kinds.js';
+import { allowedKind, coverageFor, garmentKind, scarfKind } from '../wardrobe/garment-kinds.js';
 import { outfit } from '../wardrobe/tryon-transport.js';
 import { createDemoState } from '../wardrobe/samples.js';
 import { CATALOG } from '../wardrobe/gallery-data.js';
+import { SHOWCASES, withSavedSamples } from '../wardrobe/recommend.js';
 
 test('coverage is automatic for protected styles and cannot be switched off by the caller',()=>{
   for(const name of ['低胸上衣','深 Ｖ 洋裝','低領','內衣','內褲','文胸','胸罩','比基尼','運動BRA',
@@ -36,7 +37,7 @@ test('only canonical category-specific garment names cross the wire', () => {
     ['下身',['短裙','迷你裙','長裙','中長裙','裙','短褲','牛仔褲','褲','寬褲','長褲','寬鬆長褲','米色寬鬆長褲']],
     ['外套',['長袖外套','短袖外套','背心','長大衣','長袖毛絨外套']],
     ['鞋履',['白色運動鞋','黑色運動鞋','運動鞋','瑪莉珍鞋','靴子','樂福鞋','高跟鞋']],
-    ['配件',['太陽眼鏡','眼鏡','帽子','棒球帽','紅色棒球帽','項鍊','耳環','胸針']],
+    ['配件',['太陽眼鏡','眼鏡','帽子','棒球帽','紅色棒球帽','絲巾','水藍絲巾','圍巾','項鍊','耳環','胸針']],
   ]) {
     for (const name of names) {
       assert.equal(allowedKind(category,name),name);
@@ -86,6 +87,47 @@ test('sunglasses are distinct from glasses, and accessory labels are never copie
     ['刺繡棒球帽','棒球帽'],['漁夫帽','帽子'],['小珍珠耳針','耳環'],['銀項鏈','項鍊'],
     ['白花胸針','胸針'],['眼鏡盒',undefined],['太陽眼鏡鍊',undefined],['皮帶',undefined],
   ])assert.equal(garmentKind({category:'配件',name}),expected,name);
+});
+
+test('the blue scarf in the pink knit look keeps its specific hint after saving',()=>{
+  const look=SHOWCASES.find(i=>i.title==='藕粉針織與水藍絲巾');
+  const blue=look.items.find(i=>i.category==='配件');
+  assert.equal(blue.id,'gallery-accessory-15');
+  const scarves=CATALOG.filter(item=>item.cut==='絲巾');
+  assert.equal(scarves.length,6);
+  const saved=withSavedSamples([],scarves.map(i=>i.id));
+  for(const item of [...scarves,...saved]){
+    const expected=item.id===blue.id?'水藍絲巾':'絲巾';
+    assert.equal(scarfKind(item),'絲巾');
+    assert.equal(garmentKind(item),expected);
+    assert.equal(garmentKind({...item,cut:undefined,name:'已重新命名'}),expected);
+  }
+  assert.equal(garmentKind({...blue,tryonKind:''}),undefined);
+  assert.equal(garmentKind({...blue,tryonKind:'圍巾'}),'圍巾');
+});
+
+test('recognize scarves locally including store listings, but not scarf accessories',()=>{
+  for(const [name,kind] of [
+    ['印花絲巾','絲巾'],['絲 巾','絲巾'],['Mon Cheval et Moi 90方巾','絲巾'],
+    ['桃粉滾邊格紋字母領巾','絲巾'],['Floral Silk Scarf','絲巾'],['Twilly','絲巾'],
+    ['GG 羊毛混絲流蘇圍巾','圍巾'],['雙面喀什米爾圍巾','圍巾'],['Wool scarves','圍巾'],
+  ]){
+    const item={category:'配件',name};
+    assert.equal(scarfKind({...item,source:'catalog'}),kind,name);
+    assert.equal(garmentKind({...item,source:'catalog'}),undefined);
+    assert.equal(garmentKind({...item,source:'user'}),kind,name);
+    assert.equal(garmentKind({category:'配件',cut:name}),kind,name);
+  }
+  for(const name of ['絲巾扣','Trio L’Enseigne du Sellier絲巾環','絲巾專用夾','圍巾釦',
+    '絲巾髮帶','絲巾式項鍊','小方巾毛巾','silk scarf ring','Scarf-clip','Twilly holder','scarface']){
+    const item={category:'配件',name};
+    assert.equal(scarfKind(item),null,name);
+    assert.notEqual(garmentKind(item),'絲巾',name);
+  }
+  for(const item of [null,{category:'上衣',name:'絲巾領上衣'},{category:'配件',name:null,cut:42},
+    {category:'配件',source:'user',id:'gallery-accessory-15',name:'IMG_0200'}]){
+    assert.equal(scarfKind(item),null);
+  }
 });
 
 test('shoes retain the photographed type, with black or white only for known sneakers',()=>{
@@ -204,5 +246,18 @@ test('outfit keeps the selected photo and kind without exposing private labels o
     {category:'下身',image,coverage:true},
     {category:'配件',image},
     {url,coverage:true},{url,coverage:true},{url},
+  ]);
+  const blue=CATALOG.find(i=>i.id==='gallery-accessory-15');
+  const scarves=await outfit([
+    blue,...withSavedSamples([],[blue.id]),
+    {...personal,category:'配件',name:'私人姓名 真絲絲巾'},
+    {...personal,category:'配件',name:'私人姓名 喀什米爾圍巾'},
+    {...personal,category:'配件',name:'私人姓名 絲巾環'},
+    {source:'catalog',url,category:'配件',name:'商品方巾'},
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(scarves)),[
+    {category:'配件',name:'水藍絲巾',image},{category:'配件',name:'水藍絲巾',image},
+    {category:'配件',name:'絲巾',image},{category:'配件',name:'圍巾',image},
+    {category:'配件',image},{url},
   ]);
 });

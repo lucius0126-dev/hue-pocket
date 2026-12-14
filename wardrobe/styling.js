@@ -1,11 +1,13 @@
-import { brandLabels, numberFor } from './brand-labels.js?v=closetFilter1';
+import { brandLabels, numberFor } from './brand-labels.js?v=daily1';
 import { CATEGORIES } from './domain.js';
 import { STYLES, CATALOG, productImage } from './gallery-data.js';
 import { referenceFor } from './references.js';
-import { recommend, matchesSource, PALETTES, SHOWCASES, sampleById } from './recommend.js?v=closetFilter1';
+import { recommend, matchesSource, PALETTES, SHOWCASES, sampleById } from './recommend.js?v=daily1';
 import { getWeather, CITIES } from './weather.js';
+import { dailyLooks } from './daily-looks.js?v=daily1';
 
 const batch=30;
+const taipeiDay=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 const brandOf=i=>i.source==='catalog'?i.brand:referenceFor(i)?.brand;
 const brandName=b=>b==='COMMON UNIQUE'?'COMMON UNIQUE（韓國）':b;
 const sourceLabel=i=>i.source==='user'?'我的衣櫥':i.source==='catalog'?'品牌實品':'AI 範例';
@@ -14,6 +16,7 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
   const options = {style:'不限風格',season:'不限季節',mode:PALETTES[0],anchorId:'',page:0,ownOnly:false,excludeOwn:false,weather:null};
   let category='全部', brand='', showStyle='不限風格', city='', error='', loading=false, request=0;
   let current=[], screen='styling', source='', limit=batch;
+  let lookSource='daily', lookDay='', exampleBatch=0, midnight;
   const image=i=>`<img src="${esc(productImage(i.image))}" loading="lazy" referrerpolicy="no-referrer" alt="${esc(i.name)}">`;
   const galleryLabel=()=>catalog.status==='ready'?'範例衣櫥 · '+(CATALOG.length+catalog.items.length):'範例衣櫥';
   const swatch=i=>`<span class="color-dot" title="${esc(i.color)}" style="background:${esc(i.colorHex)}"></span>`;
@@ -132,16 +135,61 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
        <div class="looks-grid">${current.map(card).join('')}</div>`:
         `<div class="empty-state"><h3>目前無法組成完整穿搭</h3><p>需要一件洋裝，或上衣加下身。也可以放寬篩選。</p><button class="button primary" data-action="allow-gallery">用範例補齊</button></div>`}`;
   }
+  function syncDay() {
+    const today=taipeiDay();
+    if(today===lookDay)return false;
+    lookDay=today;
+    exampleBatch=0;
+    return true;
+  }
+  function checkDay() {
+    if(screen!=='looks'||lookSource!=='daily'||route()!=='looks'||document.hidden||lookDay===taipeiDay())return;
+    // Leave an active fitting or settings dialog and its chosen pieces intact.
+    const dialog=document.querySelector('dialog[open]');
+    if(dialog)dialog.addEventListener('close',checkDay,{once:true});
+    else render();
+  }
+  if(typeof window!=='undefined') {
+    document.addEventListener('visibilitychange',checkDay);
+    window.addEventListener('pageshow',checkDay);
+  }
+  function examples() {
+    const daily=lookSource==='daily';
+    const loadingProducts=daily && !['ready','failed'].includes(catalog.status);
+    syncDay();
+    if(daily && typeof window!=='undefined') {
+      const nextDay=Date.parse(lookDay+'T00:00:00+08:00')+86400000;
+      midnight=window.setTimeout(checkDay,nextDay-Date.now()+50);
+    }
+    // Keep the list stable while the initial catalogue is in flight. Once it
+    // resolves, filter the whole batch so every card maps to the displayed row.
+    const looks=loadingProducts?[]:daily?dailyLooks(catalog.items.filter(i=>!i.verifyPhoto),lookDay,exampleBatch):SHOWCASES;
+    current=looks.filter(i=>showStyle==='不限風格'||i.style===showStyle);
+    return `<div class="example-controls">
+      <div class="gallery-sources" role="group" aria-label="示範來源">
+        <button data-action="look-source" data-value="daily" aria-pressed="${daily}">今日示範</button>
+        <button data-action="look-source" data-value="classic" aria-pressed="${!daily}">經典示範</button>
+      </div>
+      <div class="example-filters">
+        ${select('showStyle','示範風格',['不限風格',...STYLES],showStyle)}
+        ${daily?`<button class="button secondary" data-action="next-examples" ${loadingProducts?'disabled':''}>換一批</button>`:''}
+      </div>
+    </div>
+    ${daily?loadNotice():''}
+    ${loadingProducts?'':`<div class="example-summary">
+      <h2 aria-live="polite">${daily?`<time datetime="${lookDay}">${lookDay.slice(5).replace('-',' / ')}</time> · 第 ${exampleBatch+1} 批 · `:''}${current.length} 套示範</h2>
+      <p class="fit-note">點品牌查看商品。AI 範例標示相近款，海外估價未含運稅。</p>
+    </div>
+    <div class="looks-grid">${current.map(card).join('')}</div>`}`;
+  }
   function show(items,key) {
     screen=key;
+    clearTimeout(midnight);
     const modes=[['styling','幫我搭配'],['looks','30 套示範'],['samples',galleryLabel()]];
     let html;
     if (key==='samples') html=gallery();
-    else if (key==='looks') {
-      current=SHOWCASES.filter(i=>showStyle==='不限風格'||i.style===showStyle);
-      html=`<div class="section-heading"><h2>${current.length} 套示範</h2>${select('showStyle','示範風格',['不限風格',...STYLES],showStyle)}</div>
-        <p class="fit-note">點任一件單品重新搭配。範例為 AI 試搭圖。點品牌查看商品，海外估價未含運稅。</p><div class="looks-grid">${current.map(card).join('')}</div>`;
-    } else html=personalized(items);
+    else if (key==='looks') html=examples();
+    else html=personalized(items);
     return `<nav class="fit-modes" aria-label="試搭方式">${modes.map(([id,label])=>`<a href="#${id}" ${id===key?'aria-current="page"':''}>${label}</a>`).join('')}</nav>${html}`;
   }
 
@@ -171,6 +219,14 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
       case 'open-gallery':
         brand='';source='';limit=batch;category=CATEGORIES.includes(value)?value:'全部';go('samples');return;
       case 'retry-gallery':catalog.retry();break;
+      case 'look-source':
+        if(!['daily','classic'].includes(value)||value===lookSource)return;
+        lookSource=value;
+        break;
+      case 'next-examples':
+        if(lookSource!=='daily')return;
+        if(!syncDay())exampleBatch++;
+        break;
       case 'gallery-source':source=value;brand='';category='全部';limit=batch;break;
       case 'gallery-category': category=value;limit=batch;break;
       case 'gallery-more': {
@@ -192,6 +248,10 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
       default: return;
     }
     render();
+    if(action==='look-source'||action==='next-examples') {
+      const selector=action==='look-source'?'[data-action="look-source"][aria-pressed="true"]':'[data-action="next-examples"]';
+      globalThis.document?.querySelector(selector)?.focus({preventScroll:true});
+    }
   }
   function change(input) {
     const key=input.dataset.fit;
@@ -206,7 +266,7 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
     else return;
     options.page=0;
     render();
-    document.querySelector(`[data-fit="${key}"]`)?.focus({preventScroll:true});
+    globalThis.document?.querySelector(`[data-fit="${key}"]`)?.focus({preventScroll:true});
   }
   return {show,act,change,closetLinks,galleryLabel,options:()=>({...options})};
 }
