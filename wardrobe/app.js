@@ -1,11 +1,11 @@
-import { createShop } from './shopping.js?v=sampleShop1';
+import { createShop } from './shopping.js?v=closetFilter1';
 import { isSavedProduct, resolveProduct, withSavedProducts } from './saved-products.js';
-import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=sampleShop1';
+import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=closetFilter1';
 import { initStudioGallery } from './studio-gallery.js?v=fitmodel1';
 import { measurementsDialog, storeMeasurements } from './measurements.js';
 import { productImage } from './gallery-data.js';
-import { createStyling } from './styling.js?v=sampleShop1';
-import { SHOWCASES, sampleById, withSavedSamples } from './recommend.js?v=sampleShop1';
+import { createStyling } from './styling.js?v=closetFilter1';
+import { SHOWCASES, sampleById, withSavedSamples } from './recommend.js?v=closetFilter1';
 import { detectPhotoColor } from './photo-color.js';
 import { CATEGORIES, SEASONS, COLORS, uid, todayLocal, loadState, saveState, validateBackup, deleteItem, deleteOutfit, getStats, getItemWearCount } from './domain.js';
 import { createDemoState } from './samples.js';
@@ -308,6 +308,10 @@ document.addEventListener('click', async event => {
     return;
   }
   if(action==='featured-try')return tryOutfit(SHOWCASES[featuredIndex]);
+  if((action==='inspire'||action==='style-item') && styling.options().excludeOwn && findItem(id)?.source==='user'){
+    toast('已勾選「不要用我的衣物」。請先取消勾選，再指定自己的單品。');
+    location.hash='styling';return;
+  }
   if(action==='inspire' && isSavedProduct(displayItem(findItem(id)))){toast('品牌商品尚未載入或已下架，請選其他單品。');return;}
   if(['open-gallery','gallery-source','gallery-category','gallery-more','retry-gallery','inspire','refresh-looks','try-look','tryon-look','allow-gallery','clear-anchor','locate','clear-weather'].includes(action)) return styling.act(el.dataset);
   if(action==='detect-color') {

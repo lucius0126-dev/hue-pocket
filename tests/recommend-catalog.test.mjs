@@ -62,6 +62,49 @@ test('private-only mode excludes catalog and gallery even for a prior catalog se
   assert.deepEqual(looks.map(l=>l.items.map(i=>i.id)),[[ownTop.id,ownBottom.id]]);
 });
 
+test('excludeOwn drops a private anchor and keeps personal clothes out of subsequent batches',()=>{
+  const options={excludeOwn:true,catalog,anchorId:ownTop.id};
+  const batches=[0,1].map(page=>recommend([ownTop,ownBottom],{...options,page}));
+  for (const looks of batches) {
+    assert.ok(looks.length);
+    for (const {items} of looks) {
+      assert.ok(items.every(i=>i.source!=='user' && i.id!==ownTop.id && i.id!==ownBottom.id));
+    }
+  }
+  const ids=looks=>looks.map(l=>l.items.map(i=>i.id));
+  assert.notDeepEqual(ids(batches[0]),ids(batches[1]));
+});
+
+test('excludeOwn keeps a chosen product and lets the gallery supply missing pieces',()=>{
+  const shoes=sku('鞋履');
+  const looks=recommend([ownTop,ownBottom],{excludeOwn:true,catalog:[shoes],anchorId:shoes.id});
+  assert.ok(looks.length);
+  for (const {items} of looks) {
+    assert.ok(items.some(i=>i.source==='catalog' && i.id===shoes.id && i.url===shoes.url));
+    assert.ok(items.some(i=>i.source==='demo'));
+    assert.ok(items.every(i=>i.source!=='user'));
+  }
+});
+
+test('excludeOwn never falls back to user clothes when automatic samples are disabled',()=>{
+  const bottom=sku('下身');
+  const options={excludeOwn:true,includeSamples:false,catalog:[bottom],anchorId:ownTop.id};
+  assert.deepEqual(recommend([ownTop,ownBottom],options),[]);
+  const top=sampleById('gallery-top-01');
+  const looks=recommend([ownTop,ownBottom,top],options);
+  assert.deepEqual(looks.map(l=>l.items.map(i=>i.id)),[[top.id,bottom.id]]);
+});
+
+test('shop closet suggestions also respect the exclusion while keeping the selected brand item',()=>{
+  const shoe=sku('鞋履');
+  const looks=productLooks(catalog,shoe,{scope:'closet',closet:[ownTop,ownBottom],excludeOwn:true});
+  assert.ok(looks.length);
+  for(const look of looks){
+    assert.ok(look.items.some(i=>i.id===shoe.id));
+    assert.ok(look.items.every(i=>i.source!=='user'));
+  }
+});
+
 test('season checks apply to catalog pieces and preserve the warning on a chosen winter jacket',()=>{
   const jacket=catalog.find(i=>i.category==='外套' && i.season==='冬季');
   const hot={catalog:[jacket],weather:{feels:31},includeSamples:false};

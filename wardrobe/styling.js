@@ -1,8 +1,8 @@
-import { brandLabels, numberFor } from './brand-labels.js?v=sampleShop1';
+import { brandLabels, numberFor } from './brand-labels.js?v=closetFilter1';
 import { CATEGORIES } from './domain.js';
 import { STYLES, CATALOG, productImage } from './gallery-data.js';
 import { referenceFor } from './references.js';
-import { recommend, PALETTES, SHOWCASES, sampleById } from './recommend.js?v=sampleShop1';
+import { recommend, matchesSource, PALETTES, SHOWCASES, sampleById } from './recommend.js?v=closetFilter1';
 import { getWeather, CITIES } from './weather.js';
 
 const batch=30;
@@ -11,7 +11,7 @@ const brandName=b=>b==='COMMON UNIQUE'?'COMMON UNIQUE（韓國）':b;
 const sourceLabel=i=>i.source==='user'?'我的衣櫥':i.source==='catalog'?'品牌實品':'AI 範例';
 
 export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
-  const options = {style:'不限風格',season:'不限季節',mode:PALETTES[0],anchorId:'',page:0,ownOnly:false,weather:null};
+  const options = {style:'不限風格',season:'不限季節',mode:PALETTES[0],anchorId:'',page:0,ownOnly:false,excludeOwn:false,weather:null};
   let category='全部', brand='', showStyle='不限風格', city='', error='', loading=false, request=0;
   let current=[], screen='styling', source='', limit=batch;
   const image=i=>`<img src="${esc(productImage(i.image))}" loading="lazy" referrerpolicy="no-referrer" alt="${esc(i.name)}">`;
@@ -106,7 +106,8 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
   }
 
   function personalized(items) {
-    const pool=items.filter(i=>!options.ownOnly||i.source==='user');
+    const pool=items.filter(i=>matchesSource(i,options));
+    const sourceNote=options.ownOnly?'只使用自己上傳的單品。':options.excludeOwn?'只搭配品牌實品和 AI 範例。':'優先使用你的單品，搭配品牌實品和 AI 範例。';
     const focal=pool.find(i=>i.id===options.anchorId) || (!options.ownOnly && (sampleById(options.anchorId)||catalog.byId.get(options.anchorId)));
     if (!focal) options.anchorId='';
     const anchors=pool.map(i=>[i.id,i.name]);
@@ -118,13 +119,16 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
         ${select('style','風格',['不限風格',...STYLES],options.style)}
         ${select('mode','配色',PALETTES,options.mode)}
         ${!options.weather?select('season','季節',['不限季節','春秋','夏季','冬季'],options.season):''}
-        <label class="fit-check"><input type="checkbox" data-fit="ownOnly" ${options.ownOnly?'checked':''}>只用我的衣物</label>
+        <div class="fit-sources" role="group" aria-label="衣物來源">
+          <label class="fit-check"><input type="checkbox" data-fit="ownOnly" ${options.ownOnly?'checked':''}>只用我的衣物</label>
+          <label class="fit-check"><input type="checkbox" data-fit="excludeOwn" ${options.excludeOwn?'checked':''}>不要用我的衣物</label>
+        </div>
       </div>
       ${focal?`<div class="look-row fit-focus">${image(focal)}<div><strong>${esc(focal.name)}</strong> · ${sourceLabel(focal)}${reference(focal)}</div><button class="button ghost small" data-action="clear-anchor">取消指定</button></div>`:''}
       <div class="section-heading"><h2>${options.weather?'依天氣推薦':'推薦穿搭'}</h2>
        ${current.length?`<button class="button secondary small" data-action="refresh-looks">換一批</button>`:''}</div>
       ${options.ownOnly?'':loadNotice()}
-      ${current.length?`<p class="fit-note">${options.ownOnly?'只使用自己上傳的單品。':'優先使用你的單品，搭配品牌實品和 AI 範例。'}點單品可重新搭配，試搭不會更動衣櫥。</p>
+      ${current.length?`<p class="fit-note">${sourceNote}點單品可重新搭配，試搭不會更動衣櫥。</p>
        <div class="looks-grid">${current.map(card).join('')}</div>`:
         `<div class="empty-state"><h3>目前無法組成完整穿搭</h3><p>需要一件洋裝，或上衣加下身。也可以放寬篩選。</p><button class="button primary" data-action="allow-gallery">用範例補齊</button></div>`}`;
   }
@@ -194,7 +198,10 @@ export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
     if (key==='city') return input.value?forecast(input.value):act({action:'clear-weather'});
     if (key==='brand') {brand=input.value;limit=batch;}
     else if (key==='showStyle') showStyle=input.value;
-    else if (key==='ownOnly') options.ownOnly=input.checked;
+    else if (key==='ownOnly'||key==='excludeOwn') {
+      options[key]=input.checked;
+      if(input.checked)options[key==='ownOnly'?'excludeOwn':'ownOnly']=false;
+    }
     else if (['anchorId','style','mode','season'].includes(key)) options[key]=input.value;
     else return;
     options.page=0;

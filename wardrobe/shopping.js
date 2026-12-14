@@ -1,6 +1,6 @@
 import { CATEGORIES } from './domain.js';
 import { STYLES, productImage } from './gallery-data.js';
-import { recommend } from './recommend.js?v=sampleShop1';
+import { recommend } from './recommend.js?v=closetFilter1';
 import { productId } from './saved-products.js';
 import { colorFamily } from './photo-color.js';
 import { summary } from './measurements.js';
@@ -80,10 +80,10 @@ export function mixBrands(items) {
   return rows;
 }
 
-export function productLooks(items,anchor,{closet=[],scope='shop',budget='',mode='',weather=null,style='',page=0}={}) {
+export function productLooks(items,anchor,{closet=[],scope='shop',budget='',mode='',weather=null,style='',page=0,excludeOwn=false}={}) {
   const useShop=scope==='shop';
   const pool=useShop?items.filter(p=>p.id===anchor.id || !budget || (p.currency==='TWD' && p.price>0 && p.price<=Number(budget))):[...closet,anchor];
-  return recommend(pool,{anchorId:anchor.id,weather,mode,style,page,includeSamples:!useShop});
+  return recommend(pool,{anchorId:anchor.id,weather,mode,style,page,excludeOwn,includeSamples:!useShop});
 }
 
 const matches=(p,filters)=>
@@ -240,7 +240,7 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
     const anchor=items[index];if(!anchor)return;
     const opts=getOptions();
     const pool=items.filter(i=>i.id===anchor.id||!failed.has(i.image));
-    suggestions=productLooks(pool,anchor,{...pairState,closet:getCloset(),weather:opts.weather,mode:opts.mode}).slice(0,3);
+    suggestions=productLooks(pool,anchor,{...pairState,closet:getCloset(),weather:opts.weather,mode:opts.mode,excludeOwn:opts.excludeOwn}).slice(0,3);
     const select=(key,title,values)=>`<label class="fit-select">${title}<select data-pair="${key}" aria-label="${title}">
       ${values.map(([k,v])=>`<option value="${esc(k)}" ${pairState[key]===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
     const body=`<div class="modal-body">
@@ -250,7 +250,7 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
       <div class="size-preview"><button class="button ghost small" data-action="measures">${summary()?'編輯尺寸':'填寫尺寸（選填）'}</button>
       <p>${esc(summary())||'可填寫你的尺寸，供對照品牌尺寸表。'}</p></div>
       <div class="pair-tools">
-        ${select('scope','搭配來源',[['shop','品牌實品'],['closet','我的衣櫥與範例']])}
+        ${select('scope','搭配來源',[['shop','品牌實品'],['closet',opts.excludeOwn?'範例衣櫥':'我的衣櫥與範例']])}
         ${select('style','搭配風格',[['','不限風格'],...STYLES.map(s=>[s,s])])}
         <button class="button secondary small" data-action="shop-look" data-value="next">換一批搭配</button>
       </div>

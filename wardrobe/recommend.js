@@ -97,16 +97,23 @@ function noise(seed,id) {
   return ((n ^ n>>>16)>>>0)/4294967296;
 }
 
+// Keep the item picker and the recommendation pool on the same source rules.
+export function matchesSource(item,{ownOnly=false,excludeOwn=false}) {
+  if (excludeOwn) return item.source==='demo' || item.source==='catalog';
+  return !ownOnly || item.source==='user';
+}
+
 // Build outfits around different focal pieces. Re-rank alternatives instead of
 // enumerating the cartesian product of all categories in a large closet.
-export function recommend(closet,{anchorId='',style='',season='',mode='',ownOnly=false,includeSamples=true,catalog=[],weather=null,page=0}={}) {
-  const pool=closet.filter(i=>!ownOnly || i.source==='user').map(describe);
+export function recommend(closet,{anchorId='',style='',season='',mode='',ownOnly=false,excludeOwn=false,includeSamples=true,catalog=[],weather=null,page=0}={}) {
+  const sources={ownOnly,excludeOwn};
+  const pool=closet.filter(i=>matchesSource(i,sources)).map(describe);
   if (!ownOnly) {
     // Keep the IDs assigned by activeProducts even when the shop changes order.
     // Items already in the outfit or closet win over a repeated catalog entry.
     const ids=new Set(pool.map(i=>i.id));
     for (const item of catalog) {
-      if (ids.has(item.id)) continue;
+      if (ids.has(item.id) || !matchesSource(item,sources)) continue;
       pool.push(describe(item));
       ids.add(item.id);
     }
