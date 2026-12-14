@@ -1,5 +1,6 @@
 import { priceLines } from './look-pricing.js';
 import { CATALOG, productImage } from './gallery-data.js';
+import { CATEGORIES } from './domain.js';
 import { activeProducts } from './shopping.js?v=tryon1';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -12,7 +13,8 @@ function sample(item){
   const row=byId.get(item.id)||(typeof item.image==='string'&&byImage.get(productImage(item.image)));
   if(row&&row.category===item.category)return row;
 }
-const priceItems=items=>items.map(i=>sample(i)||(i?.source==='catalog'?i:null)).filter(Boolean);
+const publicItem=item=>sample(item)||(item?.source==='catalog'?item:null);
+const priceItems=items=>items.map(publicItem).filter(Boolean);
 let loaded, products=[], serial=0;
 function currentProducts(){
   return loaded??=fetch('./products.json',{cache:'no-cache',credentials:'omit'})
@@ -67,17 +69,42 @@ export function brandLabels(items,mode='card'){
 // Remember only public product references in this tab. No owner labels,
 // uploaded photos, body details or untrusted links are persisted here.
 const cache='wardrobe.tryon.labels.v1.';
+const lifetime=900000;
 const latest=new Map();
+function privatePhoto(value){
+  return typeof value==='string'&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)?value:'';
+}
+function productPhoto(row){
+  // Match the original selected SKU, not another item from the same brand.
+  const src=row.image;
+  if(typeof src!=='string')return '';
+  if(row.source==='demo')return /^\.\/assets\/gallery\/[\w-]+\.webp$/.test(src)?src:'';
+  if(!/^https:\/\/[^\s]+$/i.test(src))return '';
+  try{
+    const link=new URL(src);
+    return link.protocol==='https:'&&!link.username&&!link.password?link.href:'';
+  }catch{return '';}
+}
 export function rememberLabels(job,items,guest){
   const key=cache+(guest?'public':'paired');
-  const rows=priceItems(items);
-  const record={job,expires:Date.now()+900000,refs:rows.map(i=>i.source==='catalog'?{url:i.url}:{id:i.id})};
-  latest.set(key,{...record,rows});
+  // Keep only the selected photo and category of a private garment in memory.
+  // Its title, brand, price and original photo are never retained here.
+  const rows=[],order=[];
+  for(const item of items){
+    const row=publicItem(item);
+    if(row){order.push(rows.length);rows.push(row);}
+    else if(CATEGORIES.includes(item?.category))order.push({category:item.category,image:privatePhoto(item.image)});
+  }
+  const record={job,expires:Date.now()+lifetime,refs:rows.map(i=>i.source==='catalog'?{url:i.url}:{id:i.id})};
+  clearTimeout(latest.get(key)?.timer);
+  const timer=setTimeout(()=>latest.delete(key),lifetime);
+  timer.unref?.();
+  latest.set(key,{...record,rows,order,timer});
   try{sessionStorage.setItem(key,JSON.stringify(record));}catch{}
 }
 export function dropLabels(job,guest){
   const key=cache+(guest?'public':'paired');
-  if(latest.get(key)?.job===job)latest.delete(key);
+  if(latest.get(key)?.job===job){clearTimeout(latest.get(key)?.timer);latest.delete(key);}
   try{if(JSON.parse(sessionStorage.getItem(key))?.job===job)sessionStorage.removeItem(key);}catch{}
 }
 export function addPricePanel(dialog,items){
@@ -97,13 +124,43 @@ export function addPricePanel(dialog,items){
   };
   dialog.querySelector('header .wear-x').before(jump);
 }
-export async function showLabels(dialog,job,guest,isCurrent){
+function labelRecord(job,guest){
+  if(typeof job!=='string'||!job)return;
   const key=cache+(guest?'public':'paired');
-  let saved=latest.get(key);
+  const current=latest.get(key);
+  let saved=current;
   if(!saved){try{saved=JSON.parse(sessionStorage.getItem(key));}catch{}}
   if(saved?.job!==job||!Array.isArray(saved.refs)||saved.refs.length>8)return;
-  if(!(saved.expires>Date.now()))return dropLabels(job,guest);
-  if(!saved.rows && saved.refs.some(r=>r?.url))await currentProducts();
-  const rows=saved.rows||saved.refs.map(r=>r?.url?products.find(p=>p.url===r.url):CATALOG.find(i=>i.id===r?.id)).filter(Boolean);
-  if(isCurrent()&&rows.length===saved.refs.length)addPricePanel(dialog,rows);
+  if(!Number.isFinite(saved.expires)||saved.expires<=Date.now())return dropLabels(job,guest);
+  // Never trust extra fields from sessionStorage. Rebuild from public IDs.
+  return current||{refs:saved.refs};
+}
+async function resolvedLabels(job,guest){
+  let saved=labelRecord(job,guest);
+  if(!saved)return;
+  if(!saved.rows&&saved.refs.some(r=>r?.url)){
+    await currentProducts();
+    saved=labelRecord(job,guest);
+    if(!saved)return;
+  }
+  if(saved.rows)return saved;
+  const rows=saved.refs.map(r=>r?.url?products.find(p=>p.url===r.url):byId.get(r?.id)).filter(Boolean);
+  return {rows,refs:saved.refs};
+}
+export async function getLookbookItems(job,guest){
+  const saved=await resolvedLabels(job,guest);
+  if(!saved)return [];
+  const labels=priceLines(saved.rows,products).map((line,index)=>({
+    category:line.category,name:line.name||line.category,brand:line.brand,
+    price:line.price>0?line.priceLabel:'',image:productPhoto(saved.rows[index]),
+    url:line.url,model:line.model||'',similar:line.similar
+  }));
+  if(!saved.order)return labels;
+  return saved.order.map(slot=>typeof slot==='number'?labels[slot]:
+    {category:slot.category,name:slot.category,brand:'我的衣櫥',price:'',image:slot.image,
+      url:null,model:'',similar:false}).filter(Boolean);
+}
+export async function showLabels(dialog,job,guest,isCurrent){
+  const saved=await resolvedLabels(job,guest);
+  if(saved&&isCurrent()&&saved.rows.length===saved.refs.length)addPricePanel(dialog,saved.rows);
 }

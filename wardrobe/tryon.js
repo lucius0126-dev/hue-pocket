@@ -1,9 +1,10 @@
 import { angleJobs } from './tryon-angles.js';
-import { addPricePanel, rememberLabels, dropLabels, showLabels } from './brand-labels.js';
+import { addPricePanel, rememberLabels, dropLabels, showLabels, getLookbookItems } from './brand-labels.js?v=lookbook1';
+import { createLookbook, attachLookbook } from './tryon-lookbook.js';
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=angles1';
 import { createPublicClient, latestPublic } from './public-tryon.js?v=demand1';
 import { allowedKind, garmentKind, coverageFor } from './garment-kinds.js?v=angles1';
-import { setupPhotoSave } from './tryon-save.js?v=angles1';
+import { setupPhotoSave } from './tryon-save.js?v=lookbook1';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js?v=studio3';
 import { productImage } from './gallery-data.js';
 
@@ -365,6 +366,17 @@ function showAngles(id,result,v){
   const active=()=>view===v&&dialog.open;
   const jobs=angleJobs({id,result,client:session,newId:jobId,active});
   let current='', requested='', expired=false, deleting=false;
+  const toggle=find('#wear-lookbook'), boards=new Map();
+  let rows=[],book=false,revision=0;
+  getLookbookItems(id,guest).then(data=>{
+    if(!active()||!data.length)return;
+    rows=data;toggle.hidden=false;
+  }).catch(()=>{}); // The original photo remains usable without product data.
+  toggle.onclick=()=>{
+    book=!book;
+    message('');
+    paint(current);
+  };
   function update(){
     const ready=jobs.validNow()&&!expired;
     for(const [key,label] of angles){
@@ -392,25 +404,47 @@ function showAngles(id,result,v){
     const note=find('#wear-angle-note');
     if(note){
       const incomplete=!photos.side||!photos.back;
-      note.textContent=loading.size?processing:incomplete&&!ready?
-        (jobs.validTicket?'已超過追加視角的時間。':'此筆結果只提供已完成的視角。'):'側面與背面細節由 AI 推估。';
+      note.textContent=loading.size?processing:book?'點選單品或標示看大圖。':incomplete&&!ready?
+        (jobs.validTicket?'已超過追加視角的時間。':'此筆結果只提供已完成的視角。'):
+        '側面與背面細節由 AI 推估。';
       note.classList.toggle('wear-working',loading.size>0);
     }
+  }
+  async function paint(key){
+    const serial=++revision;
+    let board;
+    if(book){
+      toggle.disabled=true;toggle.textContent='排版中…';
+      save.inert=true;
+      try{
+        if(!boards.has(key))boards.set(key,createLookbook(photos[key],rows,key));
+        board=await boards.get(key);
+      }catch{
+        boards.delete(key);
+        if(serial!==revision||!active())return;
+        book=false;message('圖鑑暫時無法顯示，請再試一次。','error');
+      }
+    }
+    if(serial!==revision||!active())return;
+    releasePhoto?.();
+    const image=new Image();
+    image.id='wear-result';image.alt=angles.find(a=>a[0]===key)[1]+(board?'穿搭圖鑑':'全身試穿照');
+    image.src=board?.jpg||photos[key];
+    if(board)attachLookbook(stage,image,board);
+    else stage.replaceChildren(image);
+    toggle.disabled=false;toggle.setAttribute('aria-pressed',String(!!board));
+    toggle.textContent=board?'返回試穿照':'穿搭圖鑑';
+    find('#wear-title').textContent=board?'穿搭圖鑑':'試穿結果';
+    save.inert=false;
+    save.innerHTML=button('save','儲存到相簿',true)+'<a id="wear-download" class="wear-btn wear-go" hidden>下載試穿照</a>';
+    releasePhoto=setupPhotoSave({image,button:find('#wear-save'),hint:find('#wear-save-hint'),download:find('#wear-download'),angle:key,book:!!board});
+    update();
+    dialog.scrollTop=0;
   }
   function select(key,focus=false){
     if(!photos[key])return;
     requested='';
-    if(key!==current){
-      current=key;
-      releasePhoto?.();
-      const image=new Image();
-      image.id='wear-result';image.alt=angles.find(a=>a[0]===key)[1]+'全身試穿照';image.src=photos[key];
-      stage.replaceChildren(image);
-      save.innerHTML=`<p class="wear-small"><span id="wear-angle-note" role="status"></span><span id="wear-save-hint" aria-live="polite"></span></p>
-        ${button('save','儲存到相簿',true)}
-        <a id="wear-download" class="wear-btn wear-go" hidden>下載試穿照</a>`;
-      releasePhoto=setupPhotoSave({image,button:find('#wear-save'),hint:find('#wear-save-hint'),download:find('#wear-download'),angle:key});
-    }
+    if(key!==current){current=key;paint(key);}
     update();
     if(focus)tabs.get(key).focus({preventScroll:true});
   }
@@ -475,7 +509,13 @@ function done(id,result){
   const v=draw('試穿結果',`
     <div id="wear-stage" aria-live="polite"></div>
     <div id="wear-angles" role="group" aria-label="試穿視角"></div>
-    <div id="wear-export"></div>
+    <div class="wear-tools">
+      <p class="wear-small"><span id="wear-angle-note" role="status"></span><span id="wear-save-hint" aria-live="polite"></span></p>
+      <div class="wear-actions">
+        <button type="button" id="wear-lookbook" class="wear-btn" aria-pressed="false" aria-controls="wear-stage" hidden>穿搭圖鑑</button>
+        <div id="wear-export"></div>
+      </div>
+    </div>
     <div class="wear-row">${items.length?button('again','回到試穿'):''}${button('remove','刪除結果')}</div>${statusBox}`);
   const remove=showAngles(id,result,v);
   showLabels(dialog,id,guest,()=>v===view&&dialog.open);

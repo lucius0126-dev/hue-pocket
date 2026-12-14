@@ -1,0 +1,153 @@
+#wear-piece {
+  --piece-wine: #732537;
+  --piece-rule: #e5dfda;
+  --piece-height: min(690px, calc(100vh - 48px));
+  --piece-height: min(690px, calc(100dvh - 48px));
+  position: fixed;
+  inset: 0;
+  width: min(920px, calc(100vw - 48px));
+  max-width: none;
+  max-height: var(--piece-height);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  color: #272121;
+  background: #fffefa;
+  text-align: left;
+  font: 15px/1.55 system-ui, "Microsoft JhengHei", sans-serif;
+  box-shadow: 0 14px 60px #241a1924;
+}
+#wear-piece::backdrop { background: #1b1616a3; backdrop-filter: blur(5px) }
+body:has(#wear-piece[open]) { overflow: hidden }
+#wear-piece [hidden], #wear-piece .piece-info > :empty { display: none }
+#wear-piece .piece-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(280px, 1fr);
+  height: var(--piece-height);
+  max-height: var(--piece-height);
+}
+#wear-piece .piece-close, #wear-piece .piece-zoom {
+  position: absolute;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: #fffefbf0;
+  border: 1px solid var(--piece-rule);
+  border-radius: 50%;
+  color: #302928;
+  z-index: 2;
+}
+#wear-piece .piece-close { top: 14px }
+#wear-piece .piece-zoom { bottom: 14px }
+#wear-piece button:hover, #wear-piece .piece-zoom[aria-pressed=true] {
+  background: #fff;
+  color: var(--piece-wine);
+  border-color: currentColor;
+}
+#wear-piece .piece-zoom[aria-pressed=true] .piece-plus { display: none }
+#wear-piece button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round }
+#wear-piece .piece-visual {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  background: #f5f3f0;
+  isolation: isolate;
+}
+#wear-piece .piece-pan { position: absolute; inset: 0; overflow: hidden; outline-offset: -4px }
+#wear-piece .piece-pan img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  cursor: zoom-in;
+  mix-blend-mode: multiply;
+}
+#wear-piece .piece-expanded { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin }
+#wear-piece .piece-expanded img { width: 200%; height: 200%; cursor: zoom-out }
+#wear-piece .piece-status, #wear-piece .piece-model, #wear-piece .piece-unpriced {
+  color: #6c625c;
+  font-size: 14px;
+  letter-spacing: .025em;
+}
+#wear-piece .piece-info {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 72px clamp(24px, 3.2vw, 42px) 44px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#wear-piece .piece-info > * { flex: none; margin: 0 }
+#wear-piece .piece-info::before, #wear-piece .piece-info::after { content: ""; margin: auto }
+#wear-piece .piece-kicker { color: var(--piece-wine); font-size: 12px; font-weight: 550; letter-spacing: .16em; margin-bottom: 10px }
+#wear-piece .piece-brand {
+  font: 500 clamp(25px, 2.5vw, 34px)/1.13 Georgia, "Times New Roman", var(--serif, serif);
+  letter-spacing: .035em;
+}
+#wear-piece #piece-title { font-family: inherit; font-size: 17px; line-height: 1.5; font-weight: 500; letter-spacing: .04em }
+#wear-piece .piece-price {
+  border-top: 1px solid var(--piece-rule);
+  padding-top: 18px;
+  margin-top: 15px;
+}
+#wear-piece .piece-price:not(.piece-unpriced) { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .025em }
+#wear-piece .piece-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: white;
+  background: var(--piece-wine);
+  margin-top: 16px;
+  min-height: 48px;
+  padding: 10px 18px;
+  font-size: 15px;
+  letter-spacing: .1em;
+  text-decoration: none;
+  border-radius: 2px;
+}
+#wear-piece .piece-link::after { content: "↗"; font-size: 18px; line-height: 1 }
+#wear-piece .piece-link:hover { background: #511729 }
+@media (max-width: 700px) and (orientation: portrait), (max-width: 530px) {
+  #wear-piece {
+    --piece-height: calc(100vh - 26px);
+    --piece-height: calc(100dvh - 26px);
+    width: min(500px, calc(100vw - 26px));
+  }
+  #wear-piece .piece-shell { display: block; height: auto; overflow: auto; overscroll-behavior: contain }
+  #wear-piece .piece-visual { height: clamp(220px, 52vh, 558px); height: clamp(220px, 52dvh, 558px) }
+  #wear-piece .piece-close, #wear-piece .piece-zoom { right: 10px }
+  #wear-piece .piece-close { top: 10px }
+  #wear-piece .piece-zoom { bottom: 10px }
+  #wear-piece .piece-info { padding: 20px 22px 22px; gap: 5px; overflow: visible }
+  #wear-piece .piece-info::before, #wear-piece .piece-info::after { display: none }
+  #wear-piece .piece-kicker { margin-bottom: 4px }
+  #wear-piece #piece-title { font-size: 16px }
+  #wear-piece .piece-price { padding-top: 10px; margin-top: 9px }
+  #wear-piece .piece-price:not(.piece-unpriced) { font-size: 18px }
+  #wear-piece .piece-link { margin-top: 9px }
+}
+@media (min-width: 531px) and (orientation: landscape) and (max-height: 540px) {
+  #wear-piece {
+    --piece-height: calc(100vh - 22px);
+    --piece-height: calc(100dvh - 22px);
+    width: min(860px, calc(100vw - 32px));
+  }
+  #wear-piece .piece-shell { grid-template-columns: minmax(0,1.3fr) minmax(240px,1fr) }
+  #wear-piece .piece-info { gap: 4px; padding: 28px 20px 18px }
+  #wear-piece .piece-kicker { margin: 0 42px 4px 0 }
+  #wear-piece .piece-close { top: 6px; right: 6px }
+  #wear-piece .piece-brand { font-size: 22px; padding-right: 26px }
+  #wear-piece .piece-price { padding-top: 6px; margin-top: 6px }
+  #wear-piece .piece-link { margin-top: 6px; min-height: 44px }
+}
