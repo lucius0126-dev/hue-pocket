@@ -1,6 +1,7 @@
+import { angleJobs } from './tryon-angles.js';
 import { addPricePanel, rememberLabels, dropLabels, showLabels } from './brand-labels.js';
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=angles1';
-import { createPublicClient, latestPublic } from './public-tryon.js?v=angles1';
+import { createPublicClient, latestPublic } from './public-tryon.js?v=demand1';
 import { allowedKind, garmentKind, coverageFor } from './garment-kinds.js?v=angles1';
 import { setupPhotoSave } from './tryon-save.js?v=angles1';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js?v=studio3';
@@ -24,6 +25,7 @@ const errors={
   auth:'配對碼無效。請重新掃描配對 QR Code。',
   offline:'試穿服務暫時無法使用，請稍後再試。',
   busy:'系統忙碌中，請稍後再試。',
+  expired:'這套穿搭已超過追加視角的時間，請重新試穿。',
   missing:'這次試穿已過期或中斷。請回到穿搭重新生成。',
   large:'照片總容量過大，請減少單品或改用較小的照片。',
   count:'請選擇 1 到 8 件單品。',
@@ -234,7 +236,7 @@ function choose(){
       <img id="wear-thumb" hidden alt="本次參考人像">
     </div>
     <p class="wear-small" id="wear-help"></p>
-    ${statusBox}${button('start','生成試穿照',true)}
+    ${statusBox}${button('start','生成正面照',true)}
     <div class="wear-row">${latest()?button('latest','上次試穿'):''}${button('connect','試穿設定')}</div>`);
   renderPieces();
   const model=find('#wear-person'),file=find('#wear-file');
@@ -246,7 +248,7 @@ function choose(){
     find('#wear-thumb').hidden=!upload;
     if(upload)find('#wear-thumb').src=upload;
     find('#wear-start').disabled=custom&&!upload;
-    find('#wear-help').textContent=(custom?'自選人像只用於本次試穿。':'')+'選用的照片會加密上傳。試穿包含正面、側面與背面，側面與背面細節由 AI 推估。';
+    find('#wear-help').textContent=(custom?'自選人像只用於本次試穿。':'')+'選用的照片會加密上傳。先生成正面照，再點選想看的側面或背面。';
   }
   model.onchange=showModel;showModel();
   file.onchange=async()=>{
@@ -270,12 +272,12 @@ function studioPage(){
     <div class="wear-model">
       <img src="./assets/studio/front-head.webp" alt="試穿模特兒正面照">
       <div><strong>棚拍模特兒</strong>
-      <p class="wear-small">${hasItems?'同一套穿搭的正面、側面與背面全身照。側面與背面細節由 AI 推估。':'公開模特兒免配對。試穿結果只在送出任務的瀏覽器提供。'}</p></div>
+      <p class="wear-small">${hasItems?'先生成正面照。想看側面或背面時再點選，細節由 AI 推估。':'公開模特兒免配對。試穿結果只在送出任務的瀏覽器提供。'}</p></div>
     </div>
     ${hasItems?'<div id="wear-strip"></div>':''}
     ${statusBox}
     ${hasItems?'<p class="wear-small">單品照片會加密上傳，請勿選用私人或敏感照片。結果最多保留 15 分鐘。</p>':''}
-    ${hasItems?button('start','生成試穿照',true):''}
+    ${hasItems?button('start','生成正面照',true):''}
     ${latestPublic()?button('public-result','上次試穿結果',!hasItems):''}
     ${!hasItems?button('looks','選穿搭試穿',!latestPublic()):''}
     ${button('private',hasItems?'使用私人模特兒':'私人試穿配對')}`);
@@ -313,7 +315,7 @@ async function submit(){
   dialog.addEventListener('cancel',hold);
   find('.wear-x').disabled=true;
   find('#wear-back').disabled=true;
-  const request={preset:selected,variant};
+  const request={preset:selected,variant,onDemand:true};
   if(selected==='photo')request.model=upload;
   pending=id;
   try{
@@ -356,60 +358,118 @@ function watch(id){
   poll();
 }
 const angles=[['front','正面'],['side','側面'],['back','背面']];
-function showAngles(result){
+function showAngles(id,result,v){
   const stage=find('#wear-stage'),controls=find('#wear-angles'),save=find('#wear-export');
   const photos={front:result.image,...result.views};
-  const available=angles.filter(([key])=>photos[key]);
-  const missing=angles.filter(([key])=>!photos[key]).map(([,label])=>label);
-  const note=available.length===1?'此筆結果只有正面照。':
-    (missing.length?'本次未能產生'+missing.join('、')+'照。':'')+'側面與背面細節由 AI 推估。';
-  let current=-1;
-  function select(index,focus=false){
-    const next=(index+available.length)%available.length;
-    if(current===next)return;
-    current=next;
-    const [key,label]=available[current];
-    for(const tab of controls.children)tab.setAttribute('aria-pressed',String(tab.dataset.angle===key));
-    // Replace every save control with its photo so a pending native share
-    // cannot change the next angle's fallback or retain an obsolete blob.
-    releasePhoto?.();
-    const image=new Image();
-    image.id='wear-result';image.alt=label+'全身試穿照';image.src=photos[key];
-    stage.replaceChildren(image);
-    save.innerHTML=`<p class="wear-small">${note}<span id="wear-save-hint" aria-live="polite"></span></p>
-      ${button('save','儲存到相簿',true)}
-      <a id="wear-download" class="wear-btn wear-go" hidden>下載試穿照</a>`;
-    const download=find('#wear-download');
-    releasePhoto=setupPhotoSave({image,button:find('#wear-save'),hint:find('#wear-save-hint'),download,angle:key});
-    if(focus)controls.querySelector('[aria-pressed=true]').focus({preventScroll:true});
-  }
-  for(const [key,label] of angles){
-    const tab=document.createElement('button');
-    tab.type='button';tab.dataset.angle=key;tab.textContent=label;
-    tab.setAttribute('aria-controls','wear-result');
-    tab.disabled=!photos[key];
-    if(!tab.disabled){
-      const thumb=new Image();thumb.alt='';thumb.src=photos[key];tab.prepend(thumb);
-      tab.onclick=()=>select(available.findIndex(([angle])=>angle===key));
+  const tabs=new Map(), loading=new Set();
+  const active=()=>view===v&&dialog.open;
+  const jobs=angleJobs({id,result,client:session,newId:jobId,active});
+  let current='', requested='', expired=false, deleting=false;
+  function update(){
+    const ready=jobs.validNow()&&!expired;
+    for(const [key,label] of angles){
+      const tab=tabs.get(key);
+      tab.setAttribute('aria-pressed',String(current===key));
+      tab.setAttribute('aria-busy',String(loading.has(key)));
+      if(photos[key]){
+        if(!tab.querySelector('img')){
+          const thumb=new Image();thumb.alt='';thumb.src=photos[key];
+          tab.replaceChildren(thumb,label);
+        }
+        tab.disabled=false;
+        tab.setAttribute('aria-label',label);
+      }else{
+        const hint=loading.has(key)?'運算中':ready?'點選生成':'';
+        tab.textContent=label;
+        if(hint){
+          const marker=document.createElement('small');marker.textContent=hint;
+          tab.append(marker);
+        }
+        tab.setAttribute('aria-label',hint?label+'，'+hint:label);
+        tab.disabled=deleting||!ready||loading.size>0;
+      }
     }
-    controls.append(tab);
+    const note=find('#wear-angle-note');
+    if(note){
+      const incomplete=!photos.side||!photos.back;
+      note.textContent=loading.size?processing:incomplete&&!ready?
+        (jobs.validTicket?'已超過追加視角的時間。':'此筆結果只提供已完成的視角。'):'側面與背面細節由 AI 推估。';
+      note.classList.toggle('wear-working',loading.size>0);
+    }
   }
-  select(0,!dialog.contains(document.activeElement));
-  if(available.length===1)return;
+  function select(key,focus=false){
+    if(!photos[key])return;
+    requested='';
+    if(key!==current){
+      current=key;
+      releasePhoto?.();
+      const image=new Image();
+      image.id='wear-result';image.alt=angles.find(a=>a[0]===key)[1]+'全身試穿照';image.src=photos[key];
+      stage.replaceChildren(image);
+      save.innerHTML=`<p class="wear-small"><span id="wear-angle-note" role="status"></span><span id="wear-save-hint" aria-live="polite"></span></p>
+        ${button('save','儲存到相簿',true)}
+        <a id="wear-download" class="wear-btn wear-go" hidden>下載試穿照</a>`;
+      releasePhoto=setupPhotoSave({image,button:find('#wear-save'),hint:find('#wear-save-hint'),download:find('#wear-download'),angle:key});
+    }
+    update();
+    if(focus)tabs.get(key).focus({preventScroll:true});
+  }
+  async function load(key,explicit){
+    if(deleting||loading.has(key)||photos[key]||(explicit&&loading.size))return;
+    if(explicit){requested=key;message('');}
+    loading.add(key);update();
+    try{
+      const photo=await jobs.get(key,explicit);
+      if(!active()||deleting||!photo)return;
+      photos[key]=photo;
+      if(requested===key)select(key);
+    }catch(e){
+      if(!active()||deleting||e.message==='closed')return;
+      if(e.message==='expired')expired=true;
+      if(e.message==='missing')message('此角度暫時無法取得，請重新點選。','error');
+      else if(e.message==='coverage')message('這個角度未通過遮蓋檢查，已隱藏照片。','error');
+      else error(e);
+    }finally{
+      loading.delete(key);
+      if(active()&&!deleting)update();
+    }
+  }
+  for(const [key] of angles){
+    const tab=document.createElement('button');
+    tab.type='button';tab.dataset.angle=key;
+    tab.setAttribute('aria-controls','wear-result');
+    tab.onclick=()=>photos[key]?select(key):load(key,true);
+    tabs.set(key,tab);controls.append(tab);
+  }
+  select('front',!dialog.contains(document.activeElement));
+  // Reloads may resume a turn, but never submit one. Only a deliberate
+  // click on an empty view can start a new rendering.
+  for(const key of ['side','back'])if(jobs.known(key))load(key,false);
+  if(jobs.validNow())timer=setTimeout(()=>{if(active())update();},Math.min(900001,result.expiresAt-Date.now()+1));
+  function move(step,focus=false){
+    const keys=angles.map(a=>a[0]).filter(k=>photos[k]);
+    if(keys.length<2)return;
+    select(keys[(keys.indexOf(current)+step+keys.length)%keys.length],focus);
+  }
   dialog.onkeydown=e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
     if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
-    e.preventDefault();select(current+(e.key==='ArrowLeft'?-1:1),true);
+    e.preventDefault();move(e.key==='ArrowLeft'?-1:1,true);
   };
   let start;
   stage.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null;},{passive:true});
   stage.addEventListener('touchcancel',()=>{start=null;},{passive:true});
   stage.addEventListener('touchend',e=>{
-    if(!start)return;
+    if(!start||!e.changedTouches[0])return;
     const end=e.changedTouches[0],dx=end.clientX-start.clientX,dy=end.clientY-start.clientY;
     start=null;
-    if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(dy)*1.5)select(current+(dx<0?1:-1));
+    if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);
   },{passive:true});
+  return async()=>{
+    deleting=true;update();
+    try{await jobs.remove();}
+    catch(e){deleting=false;if(active())update();throw e;}
+  };
 }
 function done(id,result){
   const v=draw('試穿結果',`
@@ -417,14 +477,15 @@ function done(id,result){
     <div id="wear-angles" role="group" aria-label="試穿視角"></div>
     <div id="wear-export"></div>
     <div class="wear-row">${items.length?button('again','回到試穿'):''}${button('remove','刪除結果')}</div>${statusBox}`);
-  showAngles(result);
+  const remove=showAngles(id,result,v);
   showLabels(dialog,id,guest,()=>v===view&&dialog.open);
   action('again',()=>{variant=variant?0:1;choose();});
   action('remove',async()=>{
     const isPublic=guest;
-    try{await session.discard(id);dropLabels(id,isPublic);if(!guest&&latest()===id)write(RECENT,'');
+    find('#wear-remove').disabled=true;
+    try{await remove();dropLabels(id,isPublic);if(!isPublic&&latest()===id)write(RECENT,'');
       if(view===v)guest?studioPage():items.length?choose():settings();
-    }catch(e){if(view===v)error(e);}
+    }catch(e){if(view===v){find('#wear-remove').disabled=false;error(e);}}
   });
 }
 async function open(list){

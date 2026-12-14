@@ -53,6 +53,11 @@ body:has(#wear-preview[open]){overflow:hidden}
   min-height:48px;padding:5px 3px;background:#fff;color:#5e554f;font:inherit;
   font-size:14px;letter-spacing:.06em;border-radius:4px;border:1px solid #e2dcd6
 }
+#wear-angles button:has(small){flex-direction:column;gap:1px;line-height:1.3;border-style:dashed;border-color:#b7a8a0}
+#wear-angles button small{font-size:11px;color:#75283a;letter-spacing:.06em}
+#wear-angles button[aria-busy=true]{background:#faf5f4;border-color:#732537;opacity:1}
+#wear-angle-note.wear-working{display:block;color:#732537;font-weight:600}
+#wear-angle-note.wear-working::before{content:'';display:inline-block;width:10px;height:10px;margin-right:7px;border:2px solid #e3d5d5;border-top-color:#732537;border-radius:50%;vertical-align:-1px;animation:wearload 1.2s linear infinite}
 #wear-angles img{width:24px;height:36px;object-fit:cover;border-radius:2px;pointer-events:none}
 #wear-angles button:hover:enabled{border-color:var(--accent)}
 #wear-angles [aria-pressed=true]{border-color:#732537;background:#faf5f4;color:#732537;font-weight:600;box-shadow:inset 0 0 0 1px}

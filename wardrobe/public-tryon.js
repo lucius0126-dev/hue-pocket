@@ -58,14 +58,28 @@ async function request(path,method='GET',token,body){
 }
 const aes=(raw,usage)=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,[usage]);
 const params=(iv,direction,id)=>({name:'AES-GCM',iv,additionalData:utf8('wardrobe-v1/public/'+direction+'/'+id)});
-async function packet(record,obj){
+function studioPayload(obj){
   if(!Array.isArray(obj?.items)||obj.items.length<1||obj.items.length>8)throw Error('count');
   const items=obj.items.map(i=>{
     const coverage=coverageFor(i)?{coverage:true}:{};
     if(i.url)return {url:i.url,...coverage};
     return {category:i.category,name:allowedKind(i.category,i.name),image:i.image,...coverage};
   });
-  const plain=utf8(JSON.stringify({preset:'studio',created:Date.now(),variant:obj.variant===1?1:0,items}));
+  return {preset:'studio',created:Date.now(),variant:obj.variant===1?1:0,items,
+    ...(obj.onDemand===true?{onDemand:true}:{})};
+}
+function turnPayload(obj){
+  const {angle,ticket,front}=obj??{};
+  if(!['side','back'].includes(angle)||typeof ticket!=='string'||!/^[\w-]{1,2048}$/.test(ticket))throw Error('image');
+  if(typeof front!=='string')throw Error('image');
+  if(front.length>8*1024*1024)throw Error('large');
+  // Apply the same JPEG checks as for a decrypted front result. Never forward
+  // item lists, client timestamps or other fields from a turn request.
+  completedResult({image:front});
+  return {preset:'turn',angle,ticket,front,created:Date.now()};
+}
+async function packet(record,payload){
+  const plain=utf8(JSON.stringify(payload));
   if(plain.byteLength>8*1024*1024-256-12-16)throw Error('large');
   const rsa=await crypto.subtle.importKey('jwk',publicKeyJwk,{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
   if(rsa.algorithm.modulusLength!==2048)throw Error('network');
@@ -73,6 +87,33 @@ async function packet(record,obj){
   const wrapped=await crypto.subtle.encrypt('RSA-OAEP',rsa,key);
   const cipher=await crypto.subtle.encrypt(params(iv,'request',record.id),await aes(key,'encrypt'),plain);
   return new Blob([wrapped,iv,cipher],{type:'application/octet-stream'});
+}
+
+// Only the primary capability lives in storage. A child id is enough to
+// rederive the two child secrets after reload, but never grants access alone.
+async function childRecord(parent,id){
+  if(!validId(id)||id===parent.id)throw Error('missing');
+  const key=await crypto.subtle.importKey('raw',decode(parent.key),'HKDF',false,['deriveBits']);
+  const salt=decode(parent.token);
+  const derive=async purpose=>{
+    const info=utf8('wardrobe-v1/public/angle/'+parent.id+'/'+id+'/'+purpose);
+    const bits=await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,256);
+    return encode(new Uint8Array(bits));
+  };
+  const [imageKey,token]=await Promise.all([derive('image'),derive('token')]);
+  return {id,key:imageKey,token};
+}
+async function readRecord(record){
+  const {id,token}=record;
+  const body=await request('/jobs/'+id,'GET',token);
+  if(!(body instanceof Uint8Array))return pendingResult(body);
+  const key=await aes(decode(record.key),'decrypt');
+  const plain=await crypto.subtle.decrypt(params(body.slice(0,12),'result',id),key,body.slice(12));
+  return completedResult(JSON.parse(new TextDecoder().decode(plain)));
+}
+async function discardRecord(record){
+  try{await request('/jobs/'+record.id,'DELETE',record.token);}
+  catch(e){if(e.message!=='missing')throw e;}
 }
 
 export function createPublicClient(initialId){
@@ -93,7 +134,7 @@ export function createPublicClient(initialId){
       if(!validId(id))throw Error('missing');
       const previous=restore();
       const record=previous?.id===id?previous:{id,key:encode(random(32)),token:encode(random(32)),expires:Date.now()+ttl};
-      const body=await packet(record,obj);
+      const body=await packet(record,studioPayload(obj));
       // A refresh or ambiguous network failure after POST must remain recoverable.
       remember(record);
       active=record;
@@ -108,21 +149,28 @@ export function createPublicClient(initialId){
     },
     async read(id=initialId||active?.id){
       const record=credentials(id);
-      let body;
-      try{body=await request('/jobs/'+id,'GET',record.token);}
+      let result;
+      try{result=await readRecord(record);}
       catch(e){if(['missing','auth'].includes(e.message))clear(id);throw e;}
-      if(!(body instanceof Uint8Array))return pendingResult(body);
-      const key=await aes(decode(record.key),'decrypt');
-      const plain=await crypto.subtle.decrypt(params(body.slice(0,12),'result',id),key,body.slice(12));
-      const result=completedResult(JSON.parse(new TextDecoder().decode(plain)));
       if(result.error)clear(id);
       return result;
     },
     async discard(id=initialId||active?.id){
-      const record=credentials(id);
-      try{await request('/jobs/'+id,'DELETE',record.token);}
-      catch(e){if(e.message!=='missing')throw e;}
+      await discardRecord(credentials(id));
       clear(id);
+    },
+    async sendAngle(parentId,childId,obj){
+      const payload=turnPayload(obj);
+      const record=await childRecord(credentials(parentId),childId);
+      return request('/jobs/'+childId,'POST',record.token,await packet(record,payload));
+    },
+    async readAngle(parentId,childId){
+      const result=await readRecord(await childRecord(credentials(parentId),childId));
+      if(result.state==='done'&&!result.error&&!['side','back'].includes(result.angle))throw Error('image');
+      return result;
+    },
+    async discardAngle(parentId,childId){
+      await discardRecord(await childRecord(credentials(parentId),childId));
     }
   };
 }

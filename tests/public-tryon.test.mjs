@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {randomBytes} from 'node:crypto';
+import {hkdfSync,randomBytes} from 'node:crypto';
 import {createPublicClient, latestPublic} from '../wardrobe/public-tryon.js';
 import {publicKeyJwk} from '../wardrobe/public-key.js';
 
@@ -12,7 +12,7 @@ const image='data:image/jpeg;base64,/9j/2Q==';
 const store='wardrobe.public.tryon.v1';
 const cryptoParams=(iv,dir,id)=>({name:'AES-GCM',iv,additionalData:Buffer.from('wardrobe-v1/public/'+dir+'/'+id)});
 
-test('public studio uses a short-lived job capability and a separate wrapped image key',async t=>{
+async function setup(t){
   const rsa=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,
     publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);
   // Substitute a throwaway public modulus in this isolated process only.
@@ -28,6 +28,11 @@ test('public studio uses a short-lived job capability and a separate wrapped ima
     if(saved)Object.defineProperty(globalThis,'localStorage',saved);
     else delete globalThis.localStorage;
   });
+  return {rsa,storage};
+}
+
+test('public studio uses a short-lived job capability and a separate wrapped image key',async t=>{
+  const {rsa,storage}=await setup(t);
   const id=jobId(),id2=jobId();
   const views={side:'data:image/jpeg;base64,/9j/4P/Z',back:'data:image/jpeg;base64,/9j/4QD/2Q=='};
   let token,reply,multiReply,stage='running';
@@ -105,4 +110,93 @@ test('public studio uses a short-lived job capability and a separate wrapped ima
   assert.equal(latestPublic(),'');
   assert.equal(storage.size,0);
   await assert.rejects(client.read(id),/^Error: missing$/);
+});
+
+test('on-demand angles survive reload without replacing or persisting child credentials',async t=>{
+  const {rsa,storage}=await setup(t);
+  const parent=jobId(), side=jobId(), back=jobId(), tickets={side:'a',back:'B-_0'.repeat(512)};
+  const jobs=new Map();
+  let failure=0;
+  const fetchMock=t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const id=url.split('/').pop();
+    assert.equal(url,cdn+'/jobs/'+id);
+    const auth=opts.headers.Authorization;
+    if(failure)return new Response(null,{status:failure});
+    if(opts.method==='POST'){
+      const bytes=Buffer.from(await opts.body.arrayBuffer());
+      const raw=await crypto.subtle.decrypt('RSA-OAEP',rsa.privateKey,bytes.subarray(0,256));
+      const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+      const decoded=await crypto.subtle.decrypt(cryptoParams(bytes.subarray(256,268),'request',id),key,bytes.subarray(268));
+      const {created,...payload}=JSON.parse(Buffer.from(decoded).toString());
+      assert.ok(Math.abs(created-Date.now())<30000);
+      if(id===parent){
+        assert.deepEqual(payload,{preset:'studio',variant:0,onDemand:true,items:[{category:'上衣',image}]});
+      }else{
+        const angle=id===side?'side':'back';
+        assert.deepEqual(payload,{preset:'turn',angle,ticket:tickets[angle],front:image});
+        const front=jobs.get(parent);
+        const derive=purpose=>Buffer.from(hkdfSync('sha256',front.raw,Buffer.from(front.auth.slice(7),'base64url'),
+          'wardrobe-v1/public/angle/'+parent+'/'+id+'/'+purpose,32));
+        assert.equal(auth,'Bearer '+derive('token').toString('base64url'));
+        assert.deepEqual(Buffer.from(raw),derive('image'));
+        assert.notEqual(auth,'Bearer '+Buffer.from(raw).toString('base64url'));
+      }
+      for(const job of jobs.values()){
+        assert.notEqual(auth,job.auth);
+        assert.notDeepEqual(Buffer.from(raw),job.raw);
+      }
+      jobs.set(id,{auth,key,raw:Buffer.from(raw),result:null});
+      return json({state:'queued'});
+    }
+    const job=jobs.get(id);
+    if(!job)return new Response(null,{status:404});
+    assert.equal(auth,job.auth);
+    if(opts.method==='DELETE'){jobs.delete(id);return new Response(null,{status:204});}
+    if(!job.result)return json({state:'running'});
+    const iv=randomBytes(12);
+    const cipher=await crypto.subtle.encrypt(cryptoParams(iv,'result',id),job.key,Buffer.from(JSON.stringify(job.result)));
+    return new Response(Buffer.concat([iv,Buffer.from(cipher)]),{headers:{'Content-Type':mime}});
+  });
+  const client=createPublicClient();
+  await client.send(parent,{items:[{category:'上衣',image}],onDemand:true});
+  jobs.get(parent).result={image,ticket:'demo-ticket',seconds:25};
+  const savedRecord=storage.get(store);
+  const turn={preset:'turn',angle:'side',front:image,ticket:tickets.side,created:1,
+    note:'private',items:[{category:'下身',image}],variant:1,onDemand:true};
+  const calls=fetchMock.mock.callCount();
+  for(const malformed of [{angle:'front'},{angle:'left'},{ticket:''},{ticket:'a+b'},{ticket:'x'.repeat(2049)},
+    {ticket:123},{front:'data:image/png;base64,/9j/2Q=='},{front:'data:image/jpeg;base64,/9j/AAAA'}]){
+    await assert.rejects(client.sendAngle(parent,side,{...turn,...malformed}),/^Error: image$/);
+  }
+  await assert.rejects(client.sendAngle(parent,parent,turn),/^Error: missing$/);
+  await assert.rejects(client.sendAngle(parent,'not-an-id',turn),/^Error: missing$/);
+  await assert.rejects(client.sendAngle(jobId(),side,turn),/^Error: missing$/);
+  assert.equal(fetchMock.mock.callCount(),calls);
+  assert.deepEqual(await client.sendAngle(parent,side,turn),{state:'queued'});
+  const restored=createPublicClient(parent);
+  assert.deepEqual(await restored.readAngle(parent,side),{state:'running'});
+  jobs.get(side).result={image,angle:'side',seconds:19};
+  assert.deepEqual(await restored.readAngle(parent,side),{state:'done',image,angle:'side',seconds:19,views:{front:image}});
+  const next={...turn,angle:'back',ticket:tickets.back};
+  failure=429;
+  await assert.rejects(restored.sendAngle(parent,back,next),/^Error: limit$/);
+  failure=401;
+  await assert.rejects(restored.readAngle(parent,side),/^Error: auth$/);
+  failure=0;
+  await restored.sendAngle(parent,back,next);
+  jobs.get(back).result={image,angle:'front',seconds:9};
+  await assert.rejects(restored.readAngle(parent,back),/^Error: image$/);
+  jobs.get(back).result={error:'coverage'};
+  assert.equal((await restored.readAngle(parent,back)).error,'coverage');
+  await restored.discardAngle(parent,back);
+  await restored.discardAngle(parent,back);
+  await assert.rejects(restored.readAngle(parent,back),/^Error: missing$/);
+  await restored.discardAngle(parent,side);
+  assert.equal(latestPublic(),parent);
+  assert.equal(storage.get(store),savedRecord);
+  assert.equal(storage.size,1);
+  assert.equal((await restored.read()).ticket,'demo-ticket');
+  await restored.discard();
+  assert.equal(latestPublic(),'');
+  await assert.rejects(restored.readAngle(parent,side),/^Error: missing$/);
 });
