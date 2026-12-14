@@ -12,7 +12,7 @@ class CatalogTests(unittest.TestCase):
         for path in (Path(__file__).resolve().parents[1]/'scripts').glob('catalog-*.json'):
             items.extend(json.loads(path.read_text(encoding='utf-8-sig')))
         counts = Counter(i['brand'] for i in items if not i.get('verifyPhoto'))
-        self.assertGreaterEqual(len(counts), 20)
+        self.assertGreaterEqual(len(counts), 40)
         self.assertTrue(all(n >= 10 for n in counts.values()))
         self.assertEqual(len(items),len(set(i['url'] for i in items)))
         self.assertEqual(len(items),len(set(i['image'] for i in items)))
@@ -22,6 +22,21 @@ class CatalogTests(unittest.TestCase):
             self.assertTrue(i['image'].startswith('https://'))
             self.assertIn(i['category'], ['上衣','下身','外套','洋裝','鞋履','配件','包款'])
             self.assertRegex(i['colorHex'], r'^#[\da-fA-F]{6}$')
+
+    def test_latest_brands_are_in_the_published_catalog(self):
+        root = Path(__file__).resolve().parents[1]
+        rows = list(catalog.catalog_rows(root))
+        self.assertEqual(len(rows), sum(len(json.loads(p.read_text(encoding='utf-8-sig')))
+                                      for p in (root/'scripts').glob('catalog-*.json')))
+        added = [r for r in rows if r.get('newBrand')]
+        counts = Counter(i['brand'] for i in added)
+        self.assertEqual(len(counts), 20)
+        self.assertTrue(all(n >= 20 for n in counts.values()))
+        self.assertFalse(set(counts) & {r['brand'] for r in rows if not r.get('newBrand')})
+        for r in added:
+            self.assertIn(r['group'], ('fashion','luxury','sport'))
+            self.assertEqual(r['currency'], 'TWD')
+            self.assertGreater(r['price'], 0)
 
     def test_variants_and_currency(self):
         markup = '<script type="application/ld+json">'+json.dumps({

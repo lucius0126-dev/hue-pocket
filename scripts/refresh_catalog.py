@@ -17,6 +17,11 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
+if __package__:
+    from .store_prices import read_store_price
+else:
+    from store_prices import read_store_price
+
 USER_AGENT = "WardrobePreview/1.0 (+https://color.bidezato.com/wardrobe/)"
 LIVE = 'https://color.bidezato.com/wardrobe/products.json'
 SEED_DATE = '2026-12-14'
@@ -163,7 +168,11 @@ def update(seed, previous, stamp, policies):
         if dst.netloc!=loc.netloc or dst.path.rstrip('/')!=loc.path.rstrip('/'):
             return row
         fresh=read_product(html,seed['currency'])
-        if fresh.get('sourceTitle'):
+        if seed['currency']=='TWD' and not fresh.get('price'):
+            price = read_store_price(loc.hostname, html)
+            if price:
+                fresh['price'] = price
+        if fresh.get('sourceTitle') or fresh.get('price'):
             row.update(state='checked',seenAt=stamp)
             if fresh.get('price'):
                 row.update(price=fresh['price'],priceAt=stamp)
@@ -182,15 +191,30 @@ def update(seed, previous, stamp, policies):
     return row
 
 
-def refresh_catalog(source, output, live=True):
-    groups=['fashion','luxury','sport']
-    rows=[]
-    for group in groups:
-        path=source/'scripts'/('catalog-'+group+'.json')
+def catalog_rows(source):
+    # Append dated drops after the original catalog. An existing brand
+    # receiving extra items should not show up as a newly added brand.
+    groups = ('fashion','luxury','sport')
+    files = [('',group,source/'scripts'/f'catalog-{group}.json') for group in groups]
+    for path in (source/'scripts').glob('catalog-*.json'):
+        match = re.fullmatch(r'catalog-(fashion|luxury|sport)-(\d{8})\.json',path.name)
+        if match:
+            files.append((match[2],match[1],path))
+    newest = max(date for date,_,_ in files)
+    first = {}
+    for date,group,path in sorted(files, key=lambda f:f[0]):
         for entry in json.loads(path.read_text(encoding='utf-8-sig')):
             if not all(entry.get(key,'').startswith('https://') for key in ('url','image','source')) or not re.fullmatch('#[0-9a-fA-F]{6}',entry['colorHex']):
                 raise ValueError('Review catalog metadata: '+entry['brand'])
-            rows.append({**entry,'group':group})
+            first.setdefault(entry['brand'],date)
+            row = {**entry,'group':group}
+            if newest and first[entry['brand']] == newest:
+                row['newBrand'] = True
+            yield row
+
+
+def refresh_catalog(source, output, live=True):
+    rows=list(catalog_rows(source))
     previous={}
     if live:
         try:
@@ -219,7 +243,7 @@ def refresh_catalog(source, output, live=True):
                 sleep(max(0,start-monotonic()))
                 start=monotonic()+interval
             items[idx]=update(row,previous.get(row['url'],{}),stamp,policies)
-    with ThreadPoolExecutor(max_workers=9) as pool:
+    with ThreadPoolExecutor(max_workers=14) as pool:
         list(pool.map(refresh_host,sorted(by_host,key=lambda host:-len(by_host[host]))))
     data={'checkedAt':stamp,'items':items}
     (output/'wardrobe'/'products.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf8')

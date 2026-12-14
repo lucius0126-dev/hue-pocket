@@ -3,7 +3,7 @@
 import { SHOWCASES } from './recommend.js';
 import { productImage } from './gallery-data.js';
 import { matte } from './tryon-matte.js?v=matte3';
-import { showPiece } from './tryon-piece.js';
+import { showPiece } from './tryon-piece.js?v=brands40';
 
 const W=1620,H=2160;
 const ink='#251f1a',wine='#753847';

@@ -5,6 +5,7 @@ import { colorFamily } from './photo-color.js';
 import { summary } from './measurements.js';
 
 const groups = {fashion:'女裝與日常',luxury:'精品',sport:'運動與潮流'};
+const inGroup=(p,group)=>group==='new' ? p.newBrand===true : !group || p.group===group;
 const money=price=>'NT$ '+Number(price).toLocaleString('zh-TW');
 const date=s=>s?new Date(s).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'}):'未核實';
 const safe=s=>typeof s==='string'&&s.startsWith('https://');
@@ -71,7 +72,7 @@ export function productLooks(items,anchor,{closet=[],scope='shop',budget='',mode
 }
 
 const matches=(p,filters)=>
-  (!filters.group||filters.group===p.group) && (!filters.brand||filters.brand===p.brand) &&
+  inGroup(p,filters.group) && (!filters.brand||filters.brand===p.brand) &&
   (!filters.category||filters.category===p.category) &&
   (!filters.budget||p.price>0 && p.currency==='TWD' && p.price<=Number(filters.budget) && p.availability!=='soldout');
 
@@ -143,7 +144,12 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
     if(status==='failed')return '<div class="empty-state"><h3>暫時無法讀取商品</h3><button class="button primary" data-action="retry-products">重新載入</button></div>';
     if(status!=='ready')return '<p class="loading" role="status">正在讀取品牌商品…</p>';
     const shown=items.filter(i=>!failed.has(i.image));
-    const brands=[...new Set(shown.map(i=>i.brand))].sort((a,b)=>a.localeCompare(b)).map(b=>[b,b+' ('+shown.filter(p=>p.brand===b).length+')']);
+    const tabs=[['','全部品牌']];
+    if(shown.some(p=>p.newBrand))tabs.push(['new','新加入']);
+    tabs.push(...Object.entries(groups));
+    const counts=new Map();
+    for(const p of shown)if(inGroup(p,filters.group))counts.set(p.brand,(counts.get(p.brand)||0)+1);
+    const brands=[...counts.keys()].sort((a,b)=>a.localeCompare(b)).map(b=>[b,b+' ('+counts.get(b)+')']);
     const results=shown.filter(i=>matches(i,filters));
     if(filters.sort)results.sort((a,b)=>{
       const known=p=>p.price>0 && p.currency==='TWD';
@@ -152,7 +158,7 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
     });
     const last=new Date(updated).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
     return `<div class="shop-header">
-      <div class="shop-groups">${[['','全部品牌'],...Object.entries(groups)].map(([g,n])=>`<button data-action="shop-group" data-value="${g}" aria-pressed="${g===filters.group}">${n}</button>`).join('')}</div>
+      <div class="shop-groups">${tabs.map(([g,n])=>`<button data-action="shop-group" data-value="${g}" aria-pressed="${g===filters.group}">${n}</button>`).join('')}</div>
       <button class="button secondary small" data-action="measures">我的尺寸</button>
     </div>
     <div class="shop-controls">
@@ -162,7 +168,7 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
       ${controls('sort','排序',[['','編輯選品'],['low','價格由低至高'],['high','價格由高至低']])}
     </div>
     <div class="shop-status"><span>${new Set(results.map(i=>i.brand)).size} 個品牌 · ${results.length} 件</span>
-      <span>台灣時間 ${esc(last)} 檢查 · ${shown.filter(i=>i.priceAt===updated).length} / ${shown.length} 件取得新報價</span></div>
+      <span>台灣時間 ${esc(last)} 檢查 · ${results.filter(i=>i.priceAt===updated).length} / ${results.length} 件取得新報價</span></div>
     <p class="fit-note">參考價標示上次查價日期。點「看搭配」可跨品牌試搭，庫存與價格以商品頁為準。</p>
     ${results.length?`<div class="products">${results.slice(0,limit).map(productCard).join('')}</div>
       ${results.length>limit?`<div class="shop-more"><button class="button secondary" data-action="shop-more">顯示更多商品（${limit} / ${results.length}）</button></div>`:''}`:'<div class="empty-state"><h3>沒有符合條件的商品</h3><button class="button secondary" data-action="shop-group" data-value="">清除篩選</button></div>'}`;
@@ -171,7 +177,6 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
     const key=target.dataset.shop;
     if(!Object.hasOwn(filters,key))return;
     filters[key]=target.value;limit=batch;
-    if(key==='brand' && filters.brand)filters.group='';
     refresh();
     document.querySelector(`[data-shop="${key}"]`)?.focus({preventScroll:true});
   }

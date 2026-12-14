@@ -1,7 +1,7 @@
 import { priceLines } from './look-pricing.js';
 import { CATALOG, productImage } from './gallery-data.js';
 import { CATEGORIES } from './domain.js';
-import { activeProducts } from './shopping.js?v=tryon1';
+import { activeProducts } from './shopping.js?v=brands40';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const money=n=>'NT$ '+n.toLocaleString('zh-TW');

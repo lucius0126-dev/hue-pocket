@@ -1,10 +1,4 @@
-// Only the product CDNs used by the catalog may load images automatically.
-const photoHosts = new Set([
-  'images.airspaceonline.com','www.naturally-jojo.com','aape.com','img.91app.com',
-  'image.uniqlo.com','realyou.com.tw','img.yec.tw','www.prada.com',
-  'media.assets.burberry.com','www.longchamp.com','assets.hermes.com',
-  'www.miumiu.com','s7e5a.scene7.com','static.nike.com',
-]);
+import { allowsCatalogPhoto } from './catalog-photos.js';
 function https(value) {
   if (typeof value!=='string' || !/^https:\/\/[^\s\\]+$/i.test(value)) return;
   try {
@@ -18,7 +12,7 @@ function photo(value,own) {
   if (own) return;
   if (/^\.\/assets\/gallery\/[\w-]+\.webp$/.test(value)) return value;
   const src=https(value);
-  if (src && photoHosts.has(src.hostname)) return src.href;
+  if (src && allowsCatalogPhoto(src)) return src.href;
 }
 
 let dismiss;

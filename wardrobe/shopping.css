@@ -42,8 +42,8 @@
   .nav-list { grid-template-columns:repeat(6,minmax(0,1fr)); }
   .nav-button span { display:none; }
   .nav-button::before { content:attr(data-short); order:2; }
-  .shop-groups { gap:12px; justify-content:space-between; flex:1 1 100%; }
-  .shop-groups button { font-size:14px; letter-spacing:0; }
+  .shop-groups { gap:4px; justify-content:space-between; flex:1 1 100%; }
+  .shop-groups button { font-size:clamp(12px,3.7vw,14px); letter-spacing:0; padding-inline:0; min-height:44px; }
   .shop-header>.button { min-height:42px; width:100%; }
   .products {grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 12px;}
   .shop-controls { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
