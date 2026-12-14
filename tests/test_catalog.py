@@ -38,6 +38,18 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(r['currency'], 'TWD')
             self.assertGreater(r['price'], 0)
 
+    def test_robinmay_reads_tw_price_without_changing_saved_product_id(self):
+        seed=dict(brand='ROBINMAY',url='https://www.robinmaybag.com/product/bag',currency='TWD',price=1880)
+        tw='https://www.robinmaybag.com/tw/zh-hant/product/bag'
+        html='<script type="application/ld+json">'+json.dumps({
+            '@type':'Product','name':'bag','offers':{'price':1980,'priceCurrency':'TWD'}
+        })+'</script>'
+        for dst,price in [(tw,1980),(tw+'-other',1880)]:
+            with patch.object(catalog,'fetch',return_value=(html,dst)) as fetch:
+                row=catalog.update(seed,{},'today',{'www.robinmaybag.com':None})
+                fetch.assert_called_once_with(tw)
+                self.assertEqual((row['url'],row['price']),(seed['url'],price))
+
     def test_variants_and_currency(self):
         markup = '<script type="application/ld+json">'+json.dumps({
            '@type':'ProductGroup','name':'鞋', 'hasVariant':[

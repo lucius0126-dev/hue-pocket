@@ -150,8 +150,15 @@ def allowed(origin):
     return robot
 
 
+def price_url(url):
+    # Keep shared product IDs stable while pinning the store's Taiwan locale.
+    # Other redirect targets still fail the exact product-path check.
+    return re.sub(r'^https://www\.robinmaybag\.com/product/',
+                  'https://www.robinmaybag.com/tw/zh-hant/product/', url)
+
+
 def update(seed, previous, stamp, policies):
-    url=seed['url']
+    url=price_url(seed['url'])
     row = {**seed, 'availability':'unknown', 'state':'reference',
            'priceAt':SEED_DATE if seed.get('price') else None, 'seenAt':None}
     if previous.get('currency') == seed['currency'] and previous.get('brand') == seed['brand']:
@@ -202,7 +209,7 @@ def catalog_rows(source):
             files.append((match[2],match[1],path))
     newest = max(date for date,_,_ in files)
     first = {}
-    for date,group,path in sorted(files, key=lambda f:f[0]):
+    for date,group,path in sorted(files, key=lambda f:(f[0],groups.index(f[1]))):
         for entry in json.loads(path.read_text(encoding='utf-8-sig')):
             if not all(entry.get(key,'').startswith('https://') for key in ('url','image','source')) or not re.fullmatch('#[0-9a-fA-F]{6}',entry['colorHex']):
                 raise ValueError('Review catalog metadata: '+entry['brand'])
@@ -239,7 +246,7 @@ def refresh_catalog(source, output, live=True):
             # host rate limits the build or a slow origin uses its time budget.
             if max(start,monotonic())>=deadline:
                 policies[host]=blocked
-            if policies[host] is not blocked and (not policies[host] or policies[host].can_fetch(USER_AGENT,row['url'])):
+            if policies[host] is not blocked and (not policies[host] or policies[host].can_fetch(USER_AGENT,price_url(row['url']))):
                 sleep(max(0,start-monotonic()))
                 start=monotonic()+interval
             items[idx]=update(row,previous.get(row['url'],{}),stamp,policies)
