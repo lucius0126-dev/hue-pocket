@@ -29,9 +29,11 @@ function confidence(d,w,h){
     for(let x=0;x<w;x++){
       const p=(line+x)*4,red=d[p],g=d[p+1]-red,b=d[p+2]-red;
       const bg=l+(r-l)*unit((x-left)/(right-left));
-      const chroma=Math.max(10-b,b-28,-4-g,g-12);
+      // Reflected floor light is less blue than the standing backdrop.
+      // Account for its neutral tint without losing beige shoe highlights.
+      const chroma=Math.max(10-b-5*floor,b-28,-4-g-5*floor,g-12);
       const lum=Math.abs(red-bg);
-      const a=smooth(Math.max((chroma-1-floor)/6,(lum-17-floor*14)/21));
+      const a=smooth(Math.max((chroma-1-floor)/(6-3*floor),(lum-17-floor*14)/21));
       mask[line+x]=Math.round(255*a);
     }
   }

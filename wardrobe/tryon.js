@@ -1,6 +1,6 @@
 import { angleJobs } from './tryon-angles.js';
 import { addPricePanel, rememberLabels, dropLabels, showLabels, getLookbookItems } from './brand-labels.js?v=lookbook1';
-import { createLookbook, attachLookbook } from './tryon-lookbook.js?v=matte2';
+import { createLookbook, attachLookbook } from './tryon-lookbook.js?v=matte3';
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=angles1';
 import { createPublicClient, latestPublic } from './public-tryon.js?v=demand1';
 import { allowedKind, garmentKind, coverageFor } from './garment-kinds.js?v=angles1';

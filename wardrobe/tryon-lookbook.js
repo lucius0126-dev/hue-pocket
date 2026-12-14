@@ -2,7 +2,7 @@
 // network requests, remote product photos or image generation are needed.
 import { SHOWCASES } from './recommend.js';
 import { productImage } from './gallery-data.js';
-import { matte } from './tryon-matte.js';
+import { matte } from './tryon-matte.js?v=matte3';
 import { showPiece } from './tryon-piece.js';
 
 const W=1620,H=2160;
