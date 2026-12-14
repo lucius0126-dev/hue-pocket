@@ -26,7 +26,7 @@ WARDROBE_FILES = [
     'studio-gallery.js', 'studio-gallery.css', 'public-tryon.js', 'public-key.js', 'garment-kinds.js', 'tryon-save.js', 'tryon-result.js', 'tryon-angles.js', 'brand-labels.js', 'brand-labels.css', 'look-pricing.js',
     'index.html', 'app.js', 'domain.js', 'samples.js', 'styles.css', 'icon.svg',
     'fashion.css', 'details.css', 'styling.css', 'styling.js', 'gallery-data.js', 'references.js', 'recommend.js', 'photo-color.js', 'weather.js',
-    'shopping.js', 'shopping.css', 'measurements.js', 'tryon.js', 'tryon.css', 'tryon-transport.js', 'tryon-passkey.js',
+    'shopping.js', 'shopping.css', 'saved-products.js', 'measurements.js', 'tryon.js', 'tryon.css', 'tryon-transport.js', 'tryon-passkey.js',
     'background-removal.js', 'background-worker.js', 'background-math.js', 'photo-flow.js',
     'models/u2netp.onnx',
     'vendor/ort/ort.wasm.min.mjs',

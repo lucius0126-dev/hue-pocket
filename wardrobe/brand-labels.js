@@ -1,7 +1,7 @@
 import { priceLines } from './look-pricing.js';
 import { CATALOG, productImage } from './gallery-data.js';
 import { CATEGORIES } from './domain.js';
-import { activeProducts } from './shopping.js?v=brands40';
+import { loadProducts } from './shopping.js?v=sampleShop1';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const money=n=>'NT$ '+n.toLocaleString('zh-TW');
@@ -17,9 +17,8 @@ const publicItem=item=>sample(item)||(item?.source==='catalog'?item:null);
 const priceItems=items=>items.map(publicItem).filter(Boolean);
 let loaded, products=[], serial=0;
 function currentProducts(){
-  return loaded??=fetch('./products.json',{cache:'no-cache',credentials:'omit'})
-    .then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d?.items))products=activeProducts(d.items);})
-    .catch(()=>{ /* Existing reference prices are available offline. */ });
+  return loaded??=loadProducts().then(data=>{products=data.items;})
+    .catch(()=>{ loaded=undefined; /* Existing reference prices are available offline. */ });
 }
 export function numberFor(items,item){
   const index=items.filter(i=>sample(i)||i.source==='catalog').indexOf(item);

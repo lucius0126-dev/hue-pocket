@@ -99,10 +99,21 @@ function noise(seed,id) {
 
 // Build outfits around different focal pieces. Re-rank alternatives instead of
 // enumerating the cartesian product of all categories in a large closet.
-export function recommend(closet,{anchorId='',style='',season='',mode='',ownOnly=false,includeSamples=true,weather=null,page=0}={}) {
-  const own=closet.filter(i=>!ownOnly || i.source==='user').map(describe);
-  const ids=new Set(own.map(i=>i.id));
-  const pool=ownOnly || !includeSamples ? own : [...own,...CATALOG.filter(i=>!ids.has(i.id))];
+export function recommend(closet,{anchorId='',style='',season='',mode='',ownOnly=false,includeSamples=true,catalog=[],weather=null,page=0}={}) {
+  const pool=closet.filter(i=>!ownOnly || i.source==='user').map(describe);
+  if (!ownOnly) {
+    // Keep the IDs assigned by activeProducts even when the shop changes order.
+    // Items already in the outfit or closet win over a repeated catalog entry.
+    const ids=new Set(pool.map(i=>i.id));
+    for (const item of catalog) {
+      if (ids.has(item.id)) continue;
+      pool.push(describe(item));
+      ids.add(item.id);
+    }
+    if (includeSamples) {
+      for (const item of CATALOG) if (!ids.has(item.id)) pool.push(item);
+    }
+  }
   const anchor=pool.find(i=>i.id===anchorId);
   const choices=new Map(), tones=new Map(), bonuses=new Map();
   for (const i of pool) {

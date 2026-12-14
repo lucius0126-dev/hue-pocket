@@ -1,6 +1,7 @@
 import { CATEGORIES } from './domain.js';
 import { STYLES, productImage } from './gallery-data.js';
-import { recommend } from './recommend.js';
+import { recommend } from './recommend.js?v=sampleShop1';
+import { productId } from './saved-products.js';
 import { colorFamily } from './photo-color.js';
 import { summary } from './measurements.js';
 
@@ -24,11 +25,11 @@ const theme=p=>/登山|機能|防風|衝鋒|跑步|越野|運動|gore-tex/i.test
   p.group==='sport'||['AAPE','MLB KOREA'].includes(p.brand)?STYLES[1]:
   p.group==='luxury'?STYLES[3]:undefined;
 
-function saleItem(p,index) {
+function saleItem(p) {
   const color=colorFamily(...p.colorHex.slice(1).match(/../g).map(h=>parseInt(h,16)));
   const season=/羽絨|羊毛|厚刷毛|保暖|雪靴|舖棉|鋪棉|高領毛衣|羊絨/.test(p.name)?'冬季':
      /涼鞋|比基尼|短褲|細肩帶|無袖/.test(p.name)?'夏季':'四季';
-  return {...p,id:'linked-product-'+index,source:'catalog',color,season,outfitStyle:theme(p)};
+  return {...p,id:productId(p.url),source:'catalog',color,season,outfitStyle:theme(p)};
 }
 
 export function activeProducts(rows) {
@@ -39,6 +40,20 @@ export function activeProducts(rows) {
     unique.add(p.url);
     return true;
   }).map(saleItem);
+}
+
+// One catalog snapshot for shopping, recommendations, saved outfits and price labels.
+let snapshot;
+export function loadProducts() {
+  return snapshot ??= fetch('./products.json',{cache:'no-cache',credentials:'omit'})
+    .then(response=>{
+      if (!response.ok) throw Error('catalog');
+      return response.json();
+    }).then(data=>{
+      const items=activeProducts(data.items);
+      if (!items.length) throw Error('catalog');
+      return {items,updated:data.checkedAt};
+    }).catch(error=>{snapshot=undefined;throw error;});
 }
 
 // Some brand CDNs do not work in all browsers. Probe only one image per
@@ -76,11 +91,24 @@ const matches=(p,filters)=>
   (!filters.category||filters.category===p.category) &&
   (!filters.budget||p.price>0 && p.currency==='TWD' && p.price<=Number(filters.budget) && p.availability!=='soldout');
 
-export function createShop({esc,icon,render,openModal,getCloset,getOptions,openTryOn}) {
+export function createShop({esc,icon,render,openModal,getCloset,getOptions,openTryOn,onCatalogChange=()=>{}}) {
   let status='idle',items=[],updated,limit=batch,pairState;
   // Keep the displayed outfits intact as product availability changes.
   let suggestions=[];
   const failed=new Set();
+  const byId=new Map();
+  let optional=[],probeRequested=false;
+  const catalog={
+    byId,
+    get items(){return items.filter(i=>!failed.has(i.image));},
+    get status(){return status;},
+    load(checkPhotos=false){
+      if(checkPhotos)probeRequested=true;
+      if(status==='idle')fetchCatalog();
+      else if(status==='ready' && probeRequested)probePhotos();
+    },
+    retry(){if(status==='failed'){status='idle';this.load(true);}},
+  };
   const filters={group:'',brand:'',category:'',budget:'',sort:''};
   function refresh() {
     if(location.hash==='#shop')render();
@@ -88,16 +116,24 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
   async function fetchCatalog(){
     status='pending';
     try {
-      const response=await fetch('./products.json',{cache:'no-cache',credentials:'omit'});
-      if(!response.ok)throw Error();
-      const data=await response.json();
-      const active=activeProducts(data.items);
+      const {items:active,updated:stamp}=await loadProducts();
+      for(const p of active)byId.set(p.id,p);
       items=mixBrands(active.filter(i=>!i.verifyPhoto));
       if (!items.length)throw Error();
-      updated=data.checkedAt;
+      updated=stamp;
       status='ready';
+      optional=active.filter(i=>i.verifyPhoto);
+      if(probeRequested)probePhotos();
+    }catch{status='failed';}
+    refresh();
+    onCatalogChange();
+  }
+  function probePhotos(){
+      if(!optional.length)return;
+      const pending=optional;
+      optional=[];
       const probes=new Map();
-      for(const p of active.filter(i=>i.verifyPhoto)) {
+      for(const p of pending) {
         const host=new URL(p.image).host;
         if(!probes.has(host))probes.set(host,canDisplay(p.image));
       }
@@ -105,11 +141,10 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
         const enabled=new Set(result.filter(([,ok])=>ok).map(([host])=>host));
         if(!enabled.size)return;
         // Appending preserves indices in open product dialogs.
-        items.push(...active.filter(p=>p.verifyPhoto && enabled.has(new URL(p.image).host)));
+        items.push(...pending.filter(p=>enabled.has(new URL(p.image).host)));
         if(!document.querySelector('#modal').open && !document.activeElement?.matches('[data-shop]'))refresh();
+        onCatalogChange(true);
       });
-    }catch{status='failed';}
-    refresh();
   }
   const photo=p=>`<span class="shop-image">
     <span class="product-fallback"><strong>${esc(p.brand)}</strong><span>商品頁看圖 ↗</span></span>
@@ -140,7 +175,7 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
       </div></article>`;
   }
   function page() {
-    if(status==='idle')fetchCatalog();
+    catalog.load(true);
     if(status==='failed')return '<div class="empty-state"><h3>暫時無法讀取商品</h3><button class="button primary" data-action="retry-products">重新載入</button></div>';
     if(status!=='ready')return '<p class="loading" role="status">正在讀取品牌商品…</p>';
     const shown=items.filter(i=>!failed.has(i.image));
@@ -266,5 +301,5 @@ export function createShop({esc,icon,render,openModal,getCloset,getOptions,openT
       refresh();
     },220);
   },true);
-  return {page,change,setPairOption,act};
+  return {page,change,setPairOption,act,catalog};
 }

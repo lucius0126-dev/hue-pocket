@@ -1,22 +1,21 @@
-import { brandLabels, numberFor } from './brand-labels.js';
+import { brandLabels, numberFor } from './brand-labels.js?v=sampleShop1';
 import { CATEGORIES } from './domain.js';
-import { STYLES, CATALOG, BRAND_ITEMS, productImage } from './gallery-data.js';
+import { STYLES, CATALOG, productImage } from './gallery-data.js';
 import { referenceFor } from './references.js';
-import { recommend, PALETTES, SHOWCASES, sampleById } from './recommend.js';
+import { recommend, PALETTES, SHOWCASES, sampleById } from './recommend.js?v=sampleShop1';
 import { getWeather, CITIES } from './weather.js';
 
-const modes = [['styling','幫我搭配'],['looks','30 套示範'],['samples','範例衣櫥 · '+CATALOG.length]];
-const note='試搭圖為 AI 生成。點品牌連結查看原款實拍，顏色及細節以品牌官網為準。';
-const brands=[...new Set(CATALOG.map(i=>referenceFor(i).brand))];
-const countOf=cat=>CATALOG.filter(i=>i.category===cat).length;
+const batch=30;
+const brandOf=i=>i.source==='catalog'?i.brand:referenceFor(i)?.brand;
 const brandName=b=>b==='COMMON UNIQUE'?'COMMON UNIQUE（韓國）':b;
-const sourceLabel=i=>i.source==='user'?'我的衣櫥':'範例';
+const sourceLabel=i=>i.source==='user'?'我的衣櫥':i.source==='catalog'?'品牌實品':'AI 範例';
 
-export function createStyling({esc,icon,render,route,trial,openTryOn}) {
+export function createStyling({esc,icon,render,route,trial,openTryOn,catalog}) {
   const options = {style:'不限風格',season:'不限季節',mode:PALETTES[0],anchorId:'',page:0,ownOnly:false,weather:null};
   let category='全部', brand='', showStyle='不限風格', city='', error='', loading=false, request=0;
-  let current=[], screen='styling';
-  const image=i=>`<img src="${esc(productImage(i.image))}" loading="lazy" alt="${esc(i.name)}">`;
+  let current=[], screen='styling', source='', limit=batch;
+  const image=i=>`<img src="${esc(productImage(i.image))}" loading="lazy" referrerpolicy="no-referrer" alt="${esc(i.name)}">`;
+  const galleryLabel=()=>catalog.status==='ready'?'範例衣櫥 · '+(CATALOG.length+catalog.items.length):'範例衣櫥';
   const swatch=i=>`<span class="color-dot" title="${esc(i.color)}" style="background:${esc(i.colorHex)}"></span>`;
   const select=(key,label,values,value)=>`<label class="fit-select">${label}<select aria-label="${label}" data-fit="${key}">${values.map(x=>{
     const [val,name]=Array.isArray(x)?x:[x,x];
@@ -24,29 +23,45 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
   }).join('')}</select></label>`;
 
   function reference(i) {
-    const ref=referenceFor(i);
+    const ref=i.source==='catalog'?{brand:i.brand,url:i.url,model:i.price>0&&i.currency==='TWD'?'NT$ '+i.price.toLocaleString('zh-TW'):'商品頁'}:referenceFor(i);
     return ref ? `<a class="model-link" target="_blank" rel="noopener noreferrer" href="${esc(ref.url)}"><b>${esc(ref.brand)}</b> ${esc(ref.model)} ↗</a>` : '';
   }
   function galleryCard(i) {
-    return `<article class="example-card">
-      <button class="example-image" data-action="inspire" data-id="${i.id}" aria-label="用${esc(i.name)}搭配">${image(i)}</button>
+    return `<article class="example-card" data-source="${i.source}">
+      <button class="example-image" data-action="inspire" data-id="${i.id}" aria-label="用${esc(i.name)}搭配">${image(i)}${i.source==='demo'?'<span class="gallery-tag">AI 範例</span>':''}</button>
       <div class="example-text"><h3>${swatch(i)} ${esc(i.name)}</h3>${brandLabels([i],'one')||reference(i)}
       <button class="button secondary small" data-action="inspire" data-id="${i.id}">用這件搭配</button></div></article>`;
   }
+  function loadNotice(){
+    if(catalog.status==='failed')return '<div class="fit-note" role="status">品牌商品暫時無法載入，仍可使用 AI 範例。 <button class="button secondary small" data-action="retry-gallery">重新載入</button></div>';
+    return catalog.status==='ready'?'':'<p class="fit-note" role="status">正在載入品牌商品…</p>';
+  }
   function gallery() {
-    const matchingBrand=brand?CATALOG.filter(i=>referenceFor(i).brand===brand):CATALOG;
+    const products=catalog.items;
+    const added=products.filter(i=>i.newBrand);
+    const existing=products.filter(i=>!i.newBrand);
+    // Start with one item per new brand without burying the previous collections.
+    const first=new Set(added.map(i=>i.brand)).size;
+    const all=[...added.slice(0,first),...existing.slice(0,5),...CATALOG.slice(0,5),
+      ...added.slice(first),...existing.slice(5),...CATALOG.slice(5)];
+    const groups=[['','全部',all],['new','新加入',added],['catalog','品牌實品',products],['demo','AI 範例',CATALOG]];
+    const pool=groups.find(([key])=>key===source)[2];
+    const brands=[...new Set(pool.map(brandOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en'));
+    const matchingBrand=brand?pool.filter(i=>brandOf(i)===brand):pool;
     const examples=matchingBrand.filter(i=>category==='全部'||i.category===category);
-    return `<div class="category-tabs fit-cats">${['全部',...CATEGORIES].map(c=>`<button class="tab ${category===c?'active':''}" data-action="gallery-category" data-value="${c}" aria-pressed="${category===c}">${c} ${c==='全部'?matchingBrand.length:matchingBrand.filter(i=>i.category===c).length}</button>`).join('')}</div>
-    <div class="brand-tools">
+    return `<div class="gallery-tools">
+      <div class="gallery-sources" role="group" aria-label="範例來源">${groups.map(([key,name,rows])=>`<button data-action="gallery-source" data-value="${key}" aria-pressed="${key===source}" ${!rows.length?'disabled':''}>${name}${key==='new'&&rows.length?' '+rows.length:''}</button>`).join('')}</div>
       ${select('brand','依品牌查看',[['','全部品牌'],...brands.map(b=>[b,brandName(b)])],brand)}
-      <div class="brand-list">${[...new Set(BRAND_ITEMS.map(i=>i.brand))].map(b=>`<button data-action="brand" data-value="${esc(b)}" aria-pressed="${brand===b}">${esc(brandName(b))}</button>`).join('')}</div>
     </div>
-    <p class="fit-note">${examples.length} 件 · ${note}</p>
-    ${examples.length?`<div class="example-grid">${examples.map(galleryCard).join('')}</div>`:`<div class="empty-state"><h3>這個品牌目前沒有${category}範例</h3><button class="button secondary" data-action="open-gallery" data-value="全部">清除篩選</button></div>`}`;
+    <div class="category-tabs fit-cats">${['全部',...CATEGORIES].map(c=>`<button class="tab ${category===c?'active':''}" data-action="gallery-category" data-value="${c}" aria-pressed="${category===c}">${c} ${c==='全部'?matchingBrand.length:matchingBrand.filter(i=>i.category===c).length}</button>`).join('')}</div>
+    ${loadNotice()}
+    <p class="fit-note gallery-summary" aria-live="polite">${examples.length} 件 · ${source==='demo'?'AI 範例標示相近款參考價。':'點品牌查看商品與售價。'}</p>
+    ${examples.length?`<div class="example-grid">${examples.slice(0,limit).map(galleryCard).join('')}</div>
+      ${examples.length>limit?`<div class="shop-more"><button class="button secondary" data-action="gallery-more">顯示更多（${limit} / ${examples.length}）</button></div>`:''}`:`<div class="empty-state"><h3>沒有符合條件的單品</h3><button class="button secondary" data-action="open-gallery" data-value="全部">清除篩選</button></div>`}`;
   }
   function closetLinks(cat='全部') {
     return `<div class="styling-links"><a class="button primary small" href="#styling">${icon('styling')} 配色與天氣推薦</a>
-      <button class="button secondary small" data-action="open-gallery" data-value="${cat}">${cat==='全部'?'範例衣櫥 · '+CATALOG.length:'看 '+countOf(cat)+' 件'+cat+'範例'}</button>
+      <button class="button secondary small" data-action="open-gallery" data-value="${cat}">${cat==='全部'?galleryLabel():'看'+cat+'範例'}</button>
       <a class="button ghost small" href="#looks">30 套示範 ↗</a></div>`;
   }
   function card(look,n) {
@@ -66,7 +81,7 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
         ${warning?`<p class="weather-warning">${esc(warning)}</p>`:''}
         <details><summary>單品與款式參考 · ${items.length}</summary>
           ${items.map(i=>`<div class="look-row"><div>${swatch(i)} ${esc(i.name)}<small> · ${sourceLabel(i)}</small>${reference(i)}</div><button class="button ghost small" data-action="inspire" data-id="${esc(i.id)}">換搭</button></div>`).join('')}
-          ${owned!==items.length?'<small>範例為 AI 生成試搭圖，實際款式與顏色請見品牌官網。</small>':''}</details>
+          ${items.some(i=>i.source==='demo')?'<small>AI 範例標示相近款，實際款式與顏色請見商品頁。</small>':''}</details>
         <div class="look-actions">
           <button type="button" class="button primary small" data-action="tryon-look" data-value="${n}" aria-haspopup="dialog" aria-label="試穿 ${esc(title)}">${icon('tryon')} 試穿</button>
           <button type="button" class="button secondary small" data-action="try-look" data-value="${n}">帶到工作室試搭 ${icon('chevron')}</button>
@@ -92,11 +107,11 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
 
   function personalized(items) {
     const pool=items.filter(i=>!options.ownOnly||i.source==='user');
-    const focal=pool.find(i=>i.id===options.anchorId) || (!options.ownOnly && sampleById(options.anchorId));
+    const focal=pool.find(i=>i.id===options.anchorId) || (!options.ownOnly && (sampleById(options.anchorId)||catalog.byId.get(options.anchorId)));
     if (!focal) options.anchorId='';
     const anchors=pool.map(i=>[i.id,i.name]);
     if(focal && !pool.includes(focal)) anchors.unshift([focal.id,focal.name]);
-    current=recommend(items,options);
+    current=recommend(items,{...options,catalog:catalog.items});
     return `${weatherPanel()}
       <div class="fit-filters">
         ${select('anchorId','指定單品',[['','自由搭配'],...anchors],options.anchorId)}
@@ -108,12 +123,14 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
       ${focal?`<div class="look-row fit-focus">${image(focal)}<div><strong>${esc(focal.name)}</strong> · ${sourceLabel(focal)}${reference(focal)}</div><button class="button ghost small" data-action="clear-anchor">取消指定</button></div>`:''}
       <div class="section-heading"><h2>${options.weather?'依天氣推薦':'推薦穿搭'}</h2>
        ${current.length?`<button class="button secondary small" data-action="refresh-looks">換一批</button>`:''}</div>
-      ${current.length?`<p class="fit-note">${options.ownOnly?'只使用自己上傳的單品。':'優先使用你的單品，也會搭配 AI 生成的範例單品。'}點單品可重新搭配，試搭不會更動衣櫥。</p>
+      ${options.ownOnly?'':loadNotice()}
+      ${current.length?`<p class="fit-note">${options.ownOnly?'只使用自己上傳的單品。':'優先使用你的單品，搭配品牌實品和 AI 範例。'}點單品可重新搭配，試搭不會更動衣櫥。</p>
        <div class="looks-grid">${current.map(card).join('')}</div>`:
         `<div class="empty-state"><h3>目前無法組成完整穿搭</h3><p>需要一件洋裝，或上衣加下身。也可以放寬篩選。</p><button class="button primary" data-action="allow-gallery">用範例補齊</button></div>`}`;
   }
   function show(items,key) {
     screen=key;
+    const modes=[['styling','幫我搭配'],['looks','30 套示範'],['samples',galleryLabel()]];
     let html;
     if (key==='samples') html=gallery();
     else if (key==='looks') {
@@ -148,12 +165,18 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
   function act({action,id,value}) {
     switch(action) {
       case 'open-gallery':
-        brand='';category=CATEGORIES.includes(value)?value:'全部'; go('samples'); return;
-      case 'gallery-category': category=value; break;
-      case 'brand': brand=brand===value?'':value;break;
+        brand='';source='';limit=batch;category=CATEGORIES.includes(value)?value:'全部';go('samples');return;
+      case 'retry-gallery':catalog.retry();break;
+      case 'gallery-source':source=value;brand='';category='全部';limit=batch;break;
+      case 'gallery-category': category=value;limit=batch;break;
+      case 'gallery-more': {
+        const old=limit;limit+=batch;render();
+        document.querySelectorAll('.example-image')[old]?.focus({preventScroll:true});
+        return;
+      }
       case 'inspire':
         options.anchorId=id||''; options.page=0;
-        if(sampleById(id)||id?.startsWith('demo-')) options.ownOnly=false;
+        if(sampleById(id)||catalog.byId.has(id)||id?.startsWith('demo-')) options.ownOnly=false;
         go('styling'); return;
       case 'refresh-looks': options.page++; break;
       case 'try-look': if(current[value]) trial(current[value]); return;
@@ -169,7 +192,7 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
   function change(input) {
     const key=input.dataset.fit;
     if (key==='city') return input.value?forecast(input.value):act({action:'clear-weather'});
-    if (key==='brand') {brand=input.value;}
+    if (key==='brand') {brand=input.value;limit=batch;}
     else if (key==='showStyle') showStyle=input.value;
     else if (key==='ownOnly') options.ownOnly=input.checked;
     else if (['anchorId','style','mode','season'].includes(key)) options[key]=input.value;
@@ -178,5 +201,5 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
     render();
     document.querySelector(`[data-fit="${key}"]`)?.focus({preventScroll:true});
   }
-  return {show,act,change,closetLinks,options:()=>({...options})};
+  return {show,act,change,closetLinks,galleryLabel,options:()=>({...options})};
 }
