@@ -1,3 +1,4 @@
+import { addPricePanel, rememberLabels, dropLabels, showLabels } from './brand-labels.js';
 import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=angles1';
 import { createPublicClient, latestPublic } from './public-tryon.js?v=angles1';
 import { allowedKind, garmentKind, coverageFor } from './garment-kinds.js?v=angles1';
@@ -175,6 +176,7 @@ const cuts=new Map([
   ['外套',[['長袖外套','長袖外套'],['長袖毛絨外套','長袖毛絨外套'],['短袖外套','短袖外套'],['背心','無袖背心'],['長大衣','長大衣']]]
 ]);
 function renderPieces(){
+  addPricePanel(dialog,items);
   const strip=find('#wear-strip');
   const fields=document.createElement('div');
   fields.className='wear-cuts';
@@ -305,7 +307,7 @@ async function submit(){
   if(pending){message(processing,'waiting');return;}
   const coverage=items.some(coverageFor)||manualCoverage;
   const snapshot=items.map(item=>coverage?{...item,coverage:true}:{...item});
-  const id=jobId(),v=waiting(),client=session;
+  const id=jobId(),v=waiting(),client=session,isPublic=guest;
   const prior=read(RECENT);
   const hold=e=>e.preventDefault();
   dialog.addEventListener('cancel',hold);
@@ -323,6 +325,7 @@ async function submit(){
     if(s.busy)throw Error('busy');
     if(!guest)write(RECENT,id+'.'+Date.now());
     await client.send(id,request);
+    rememberLabels(id,snapshot,isPublic);
     if(v===view)watch(id);
   }catch(e){
     if(!guest&&['offline','busy','large','auth'].includes(e.message)&&latest()===id)write(RECENT,prior);
@@ -338,7 +341,7 @@ function watch(id){
     try{
       const result=await client.read(id);
       if(v!==view)return;
-      if(result.error){if(!guest&&latest()===id)write(RECENT,'');return failure(Error(result.error));}
+      if(result.error){dropLabels(id,guest);if(!guest&&latest()===id)write(RECENT,'');return failure(Error(result.error));}
       if(result.state==='done')return done(id,result);
       if(retry)message(processing,'waiting');
       retry=0;
@@ -415,9 +418,11 @@ function done(id,result){
     <div id="wear-export"></div>
     <div class="wear-row">${items.length?button('again','回到試穿'):''}${button('remove','刪除結果')}</div>${statusBox}`);
   showAngles(result);
+  showLabels(dialog,id,guest,()=>v===view&&dialog.open);
   action('again',()=>{variant=variant?0:1;choose();});
   action('remove',async()=>{
-    try{await session.discard(id);if(!guest&&latest()===id)write(RECENT,'');
+    const isPublic=guest;
+    try{await session.discard(id);dropLabels(id,isPublic);if(!guest&&latest()===id)write(RECENT,'');
       if(view===v)guest?studioPage():items.length?choose():settings();
     }catch(e){if(view===v)error(e);}
   });

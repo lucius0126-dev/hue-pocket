@@ -1,3 +1,4 @@
+import { brandLabels, numberFor } from './brand-labels.js';
 import { CATEGORIES } from './domain.js';
 import { STYLES, CATALOG, BRAND_ITEMS, productImage } from './gallery-data.js';
 import { referenceFor } from './references.js';
@@ -29,7 +30,7 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
   function galleryCard(i) {
     return `<article class="example-card">
       <button class="example-image" data-action="inspire" data-id="${i.id}" aria-label="用${esc(i.name)}搭配">${image(i)}</button>
-      <div class="example-text"><h3>${swatch(i)} ${esc(i.name)}</h3>${reference(i)}
+      <div class="example-text"><h3>${swatch(i)} ${esc(i.name)}</h3>${brandLabels([i],'one')||reference(i)}
       <button class="button secondary small" data-action="inspire" data-id="${i.id}">用這件搭配</button></div></article>`;
   }
   function gallery() {
@@ -53,9 +54,10 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
     const owned=items.filter(i=>i.source==='user').length;
     const group=items.filter(i=>['上衣','下身','洋裝'].includes(i.category));
     const other=items.filter(i=>!group.includes(i));
-    const piece=i=>`<button class="fit-piece" title="用${esc(i.name)}搭配" data-action="inspire" data-id="${esc(i.id)}">${image(i)}</button>`;
+    const piece=i=>`<button class="fit-piece" title="用${esc(i.name)}搭配" data-action="inspire" data-id="${esc(i.id)}">${image(i)}${numberFor(items,i)}</button>`;
     return `<article class="look">
       <div class="look-art"><div class="look-body">${group.map(piece).join('')}</div>${other.length?`<div class="look-extra count-${other.length}">${other.map(piece).join('')}</div>`:''}</div>
+      ${brandLabels(items)}
       <div class="look-info">
         <div class="look-meta"><span>${screen==='looks'?String(n+1).padStart(2,'0')+' ／ '+style:owned?'我的 '+owned+' 件'+(owned<items.length?' ＋ 範例 '+(items.length-owned)+' 件':''):'範例搭配'}</span>
           <div class="look-swatches">${items.map(swatch).join('')}</div></div>
@@ -117,7 +119,7 @@ export function createStyling({esc,icon,render,route,trial,openTryOn}) {
     else if (key==='looks') {
       current=SHOWCASES.filter(i=>showStyle==='不限風格'||i.style===showStyle);
       html=`<div class="section-heading"><h2>${current.length} 套示範</h2>${select('showStyle','示範風格',['不限風格',...STYLES],showStyle)}</div>
-        <p class="fit-note">點任一件單品重新搭配。範例為 AI 生成試搭圖，可展開單品查看品牌原款。</p><div class="looks-grid">${current.map(card).join('')}</div>`;
+        <p class="fit-note">點任一件單品重新搭配。範例為 AI 試搭圖。點品牌查看商品，海外估價未含運稅。</p><div class="looks-grid">${current.map(card).join('')}</div>`;
     } else html=personalized(items);
     return `<nav class="fit-modes" aria-label="試搭方式">${modes.map(([id,label])=>`<a href="#${id}" ${id===key?'aria-current="page"':''}>${label}</a>`).join('')}</nav>${html}`;
   }

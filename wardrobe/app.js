@@ -1,9 +1,9 @@
 import { createShop } from './shopping.js?v=tryon1';
-import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=angles1';
+import { openTryOn, openTryOnSettings, initTryOn } from './tryon.js?v=labels1';
 import { initStudioGallery } from './studio-gallery.js?v=fitmodel1';
 import { measurementsDialog, storeMeasurements } from './measurements.js';
 import { productImage } from './gallery-data.js';
-import { createStyling } from './styling.js?v=tryon1';
+import { createStyling } from './styling.js?v=labels1';
 import { SHOWCASES, sampleById, withSavedSamples } from './recommend.js';
 import { detectPhotoColor } from './photo-color.js';
 import { CATEGORIES, SEASONS, COLORS, uid, todayLocal, loadState, saveState, validateBackup, deleteItem, deleteOutfit, getStats, getItemWearCount } from './domain.js';
