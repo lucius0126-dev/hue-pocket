@@ -1,7 +1,7 @@
-import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=cuts1';
-import { createPublicClient, latestPublic } from './public-tryon.js?v=cuts1';
-import { allowedKind, garmentKind } from './garment-kinds.js';
-import { setupPhotoSave } from './tryon-save.js';
+import { connect, modelPhoto, jobId, outfit } from './tryon-transport.js?v=angles1';
+import { createPublicClient, latestPublic } from './public-tryon.js?v=angles1';
+import { allowedKind, garmentKind, coverageFor } from './garment-kinds.js?v=angles1';
+import { setupPhotoSave } from './tryon-save.js?v=angles1';
 import { supported, isLocked, sealPairing, unlockPairing } from './tryon-passkey.js?v=studio3';
 import { productImage } from './gallery-data.js';
 
@@ -17,6 +17,8 @@ const errors={
   unavailable:'此瀏覽器或通行密鑰尚未支援加密解鎖。請使用新版 Safari 或 Chrome 及支援 PRF 的通行密鑰。',
   cancelled:'已取消系統驗證，配對設定沒有變更。',
   unlock:'無法解鎖，請選擇配對時建立的通行密鑰。更換裝置時請重新配對。',
+  coverage:'這次試穿未通過遮蓋檢查，已隱藏影像。請換用不透膚的單品再試。',
+  outfit:'這次試穿的款式不符。請確認袖長和下身款式，再試一次。',
   pose:'臉部角度太大，無法可靠對齊人像。請重新生成或更換搭配。',
   auth:'配對碼無效。請重新掃描配對 QR Code。',
   offline:'試穿服務暫時無法使用，請稍後再試。',
@@ -38,7 +40,7 @@ dialog.id='wear-preview';
 dialog.setAttribute('aria-labelledby','wear-title');
 const find=s=>dialog.querySelector(s);
 let view=0, items=[], session=null, timer, selected='profile', upload='', variant=0, pending='';
-let guest=false,releasePhoto;
+let guest=false,manualCoverage=false,releasePhoto;
 function message(text,type=''){
   const box=find('.wear-status');
   if(box){box.textContent=text;box.dataset.kind=type;}
@@ -49,6 +51,7 @@ function error(e){
 }
 function reset(){
   view++;clearTimeout(timer);
+  dialog.onkeydown=null;
   releasePhoto?.();releasePhoto=undefined;
   dialog.replaceChildren();
 }
@@ -167,7 +170,8 @@ function settings(paired=false){
   checkStatus(v,session);
 }
 const cuts=new Map([
-  ['下身',[['長裙','長裙'],['中長裙','中長裙'],['短裙','短裙'],['迷你裙','迷你裙'],['裙','裙子'],['褲','長褲'],['寬褲','寬褲'],['牛仔褲','牛仔褲'],['短褲','短褲']]],
+  ['上衣',[['長袖上衣','長袖上衣'],['長袖條紋衫','長袖條紋衫'],['短袖上衣','短袖上衣'],['無袖上衣','無袖上衣']]],
+  ['下身',[['長裙','長裙'],['中長裙','中長裙'],['短裙','短裙'],['迷你裙','迷你裙'],['裙','裙子'],['長褲','長褲'],['寬鬆長褲','寬鬆長褲'],['褲','其他褲款'],['牛仔褲','牛仔褲'],['短褲','短褲']]],
   ['外套',[['長袖外套','長袖外套'],['長袖毛絨外套','長袖毛絨外套'],['短袖外套','短袖外套'],['背心','無袖背心'],['長大衣','長大衣']]]
 ]);
 function renderPieces(){
@@ -180,7 +184,7 @@ function renderPieces(){
     const choices=cuts.get(item.category);
     if(item.source!=='user'||!choices)continue;
     const key=item.id?'wardrobe.cut.v1.'+item.id:'';
-    const inferred=garmentKind({category:item.category,name:item.name});
+    const inferred=garmentKind({...item,tryonKind:undefined});
     const stored=key&&read(key);
     const preferred=allowedKind(item.category,stored);
     const label=document.createElement('label'),select=document.createElement('select');
@@ -188,15 +192,30 @@ function renderPieces(){
     select.title=item.name;
     select.append(new Option('依照片判斷',''));
     for(const [value,title] of choices)select.append(new Option(title,value));
-    select.value=item.tryonKind??(stored==='photo'?'':preferred||inferred||(item.category==='外套'?'長袖外套':''));
-    item.tryonKind=select.value;
+    const selectedKind=item.tryonKind??(stored==='photo'?'':preferred||inferred||(item.category==='外套'?'長袖外套':''));
+    select.value=['寬褲','米色寬鬆長褲'].includes(selectedKind)?'寬鬆長褲':selectedKind;
+    item.tryonKind=selectedKind;
     select.onchange=()=>{
       item.tryonKind=select.value;
       if(key)try{write(key,select.value||'photo');}catch{/* Current selection still applies. */}
     };
     label.append(select);fields.append(label);
   }
-  if(fields.childElementCount)strip.after(fields);
+  const hasCuts=fields.childElementCount>0;
+  if(hasCuts)strip.after(fields);
+  const automatic=items.some(coverageFor);
+  if(automatic||items.some(item=>['上衣','洋裝','下身'].includes(item.category))){
+    const label=document.createElement('label');
+    label.className='wear-coverage';
+    label.innerHTML=`<span id="wear-coverage-label">低領／內衣試穿</span>
+      <small id="wear-coverage-hint">使用不透膚內搭</small>
+      <input id="wear-coverage" type="checkbox" role="switch" aria-labelledby="wear-coverage-label" aria-describedby="wear-coverage-hint">`;
+    const toggle=label.querySelector('input');
+    toggle.checked=automatic||manualCoverage;
+    toggle.disabled=automatic;
+    toggle.onchange=()=>{manualCoverage=toggle.checked;};
+    (hasCuts?fields:strip).after(label);
+  }
 }
 function choose(){
   if(guest)return studioPage();
@@ -225,7 +244,7 @@ function choose(){
     find('#wear-thumb').hidden=!upload;
     if(upload)find('#wear-thumb').src=upload;
     find('#wear-start').disabled=custom&&!upload;
-    find('#wear-help').textContent=(custom?'自選人像只用於本次試穿。':'')+'選用的照片會加密上傳。試穿僅供搭配參考，尺寸與細節以實物為準。';
+    find('#wear-help').textContent=(custom?'自選人像只用於本次試穿。':'')+'選用的照片會加密上傳。試穿包含正面、側面與背面，側面與背面細節由 AI 推估。';
   }
   model.onchange=showModel;showModel();
   file.onchange=async()=>{
@@ -249,7 +268,7 @@ function studioPage(){
     <div class="wear-model">
       <img src="./assets/studio/front-head.webp" alt="試穿模特兒正面照">
       <div><strong>棚拍模特兒</strong>
-      <p class="wear-small">${hasItems?'將這套穿搭合成為正面全身照。':'公開模特兒免配對。試穿結果只在送出任務的瀏覽器提供。'}</p></div>
+      <p class="wear-small">${hasItems?'同一套穿搭的正面、側面與背面全身照。側面與背面細節由 AI 推估。':'公開模特兒免配對。試穿結果只在送出任務的瀏覽器提供。'}</p></div>
     </div>
     ${hasItems?'<div id="wear-strip"></div>':''}
     ${statusBox}
@@ -284,6 +303,8 @@ function failure(e){
 }
 async function submit(){
   if(pending){message(processing,'waiting');return;}
+  const coverage=items.some(coverageFor)||manualCoverage;
+  const snapshot=items.map(item=>coverage?{...item,coverage:true}:{...item});
   const id=jobId(),v=waiting(),client=session;
   const prior=read(RECENT);
   const hold=e=>e.preventDefault();
@@ -294,7 +315,7 @@ async function submit(){
   if(selected==='photo')request.model=upload;
   pending=id;
   try{
-    request.items=await outfit(items);
+    request.items=await outfit(snapshot);
     if(v!==view)return;
     const s=await client.status();
     if(v!==view)return;
@@ -331,16 +352,69 @@ function watch(id){
   }
   poll();
 }
+const angles=[['front','正面'],['side','側面'],['back','背面']];
+function showAngles(result){
+  const stage=find('#wear-stage'),controls=find('#wear-angles'),save=find('#wear-export');
+  const photos={front:result.image,...result.views};
+  const available=angles.filter(([key])=>photos[key]);
+  const missing=angles.filter(([key])=>!photos[key]).map(([,label])=>label);
+  const note=available.length===1?'此筆結果只有正面照。':
+    (missing.length?'本次未能產生'+missing.join('、')+'照。':'')+'側面與背面細節由 AI 推估。';
+  let current=-1;
+  function select(index,focus=false){
+    const next=(index+available.length)%available.length;
+    if(current===next)return;
+    current=next;
+    const [key,label]=available[current];
+    for(const tab of controls.children)tab.setAttribute('aria-pressed',String(tab.dataset.angle===key));
+    // Replace every save control with its photo so a pending native share
+    // cannot change the next angle's fallback or retain an obsolete blob.
+    releasePhoto?.();
+    const image=new Image();
+    image.id='wear-result';image.alt=label+'全身試穿照';image.src=photos[key];
+    stage.replaceChildren(image);
+    save.innerHTML=`<p class="wear-small">${note}<span id="wear-save-hint" aria-live="polite"></span></p>
+      ${button('save','儲存到相簿',true)}
+      <a id="wear-download" class="wear-btn wear-go" hidden>下載試穿照</a>`;
+    const download=find('#wear-download');
+    releasePhoto=setupPhotoSave({image,button:find('#wear-save'),hint:find('#wear-save-hint'),download,angle:key});
+    if(focus)controls.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+  }
+  for(const [key,label] of angles){
+    const tab=document.createElement('button');
+    tab.type='button';tab.dataset.angle=key;tab.textContent=label;
+    tab.setAttribute('aria-controls','wear-result');
+    tab.disabled=!photos[key];
+    if(!tab.disabled){
+      const thumb=new Image();thumb.alt='';thumb.src=photos[key];tab.prepend(thumb);
+      tab.onclick=()=>select(available.findIndex(([angle])=>angle===key));
+    }
+    controls.append(tab);
+  }
+  select(0,!dialog.contains(document.activeElement));
+  if(available.length===1)return;
+  dialog.onkeydown=e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+    e.preventDefault();select(current+(e.key==='ArrowLeft'?-1:1),true);
+  };
+  let start;
+  stage.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null;},{passive:true});
+  stage.addEventListener('touchcancel',()=>{start=null;},{passive:true});
+  stage.addEventListener('touchend',e=>{
+    if(!start)return;
+    const end=e.changedTouches[0],dx=end.clientX-start.clientX,dy=end.clientY-start.clientY;
+    start=null;
+    if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(dy)*1.5)select(current+(dx<0?1:-1));
+  },{passive:true});
+}
 function done(id,result){
   const v=draw('試穿結果',`
-    <img id="wear-result" alt="AI 全身穿搭試穿照">
-    <p class="wear-small" id="wear-save-hint" aria-live="polite"></p>
-    ${button('save','儲存到相簿',true)}
-    <a id="wear-download" class="wear-btn wear-go" hidden>下載試穿照</a>
+    <div id="wear-stage" aria-live="polite"></div>
+    <div id="wear-angles" role="group" aria-label="試穿視角"></div>
+    <div id="wear-export"></div>
     <div class="wear-row">${items.length?button('again','回到試穿'):''}${button('remove','刪除結果')}</div>${statusBox}`);
-  const image=find('#wear-result');
-  image.src=result.image;
-  releasePhoto=setupPhotoSave({image,button:find('#wear-save'),hint:find('#wear-save-hint'),download:find('#wear-download')});
+  showAngles(result);
   action('again',()=>{variant=variant?0:1;choose();});
   action('remove',async()=>{
     try{await session.discard(id);if(!guest&&latest()===id)write(RECENT,'');
@@ -362,7 +436,7 @@ async function open(list){
     items.length?choose():settings();
   }catch{pair();}
 }
-export function openTryOn(list){items=list.filter(Boolean).map(item=>({...item}));variant=0;studioPage();}
+export function openTryOn(list){items=list.filter(Boolean).map(item=>({...item}));variant=0;manualCoverage=false;studioPage();}
 export function openTryOnSettings(){openTryOn([]);}
 export function initTryOn(){
   document.body.append(dialog);

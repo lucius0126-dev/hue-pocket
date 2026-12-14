@@ -29,7 +29,8 @@ test('public studio uses a short-lived job capability and a separate wrapped ima
     else delete globalThis.localStorage;
   });
   const id=jobId(),id2=jobId();
-  let token,reply,stage='running';
+  const views={side:'data:image/jpeg;base64,/9j/4P/Z',back:'data:image/jpeg;base64,/9j/4QD/2Q=='};
+  let token,reply,multiReply,stage='running';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     assert.ok(opts.credentials==='omit' && opts.redirect==='error' && opts.referrerPolicy==='no-referrer');
     const auth=opts.headers.Authorization;
@@ -54,28 +55,33 @@ test('public studio uses a short-lived job capability and a separate wrapped ima
       assert.deepEqual(Object.keys(payload).sort(),['created','items','preset','variant']);
       assert.ok(payload.preset==='studio' && payload.variant===1 && Math.abs(payload.created-Date.now())<30000);
       assert.deepEqual(payload.items,[
-        {category:'下身',name:'短裙',image},{url:'https://example.com/skirt'},
+        {category:'下身',name:'短裙',image},{url:'https://example.com/skirt',coverage:true},
         {category:'外套',name:'長袖毛絨外套',image},{category:'下身',name:'中長裙',image},
-        {category:'外套',image},{category:'下身',image},
+        {category:'外套',image,coverage:true},{category:'下身',image},
+        {category:'上衣',name:'長袖條紋衫',image},{category:'配件',name:'太陽眼鏡',image},
       ]);
       const iv=randomBytes(12);
       const ciphertext=await crypto.subtle.encrypt(cryptoParams(iv,'result',id),key,Buffer.from(JSON.stringify({image,seconds:28})));
       reply=Buffer.concat([iv,Buffer.from(ciphertext)]);
+      const multiIv=randomBytes(12);
+      const encryptedViews=await crypto.subtle.encrypt(cryptoParams(multiIv,'result',id),key,Buffer.from(JSON.stringify({image,views,seconds:92})));
+      multiReply=Buffer.concat([multiIv,Buffer.from(encryptedViews)]);
       return json({state:'queued'});
     }
     assert.ok(token===auth);
     if(opts.method==='DELETE')return new Response(null,{status:204});
     if(stage==='running')return json({state:'running'});
-    const data=Buffer.from(reply);
+    const data=Buffer.from(stage==='complete'?reply:multiReply);
     if(stage==='tamper')data[12]^=1;
     return new Response(data,{headers:{'Content-Type':mime}});
   });
   const client=createPublicClient();
   assert.equal((await client.status()).online,true);
   const input={preset:'profile',model:image,variant:1,items:[
-    {category:'下身',name:'短裙',image,note:'ignored'},{url:'https://example.com/skirt',image},
+    {category:'下身',name:'短裙',image,note:'ignored',coverage:false},{url:'https://example.com/skirt',image,coverage:true},
     {category:'外套',name:'長袖毛絨外套',image},{category:'下身',name:'中長裙',image},
-    {category:'外套',name:'私人姓名的長袖外套',image},{category:'下身',name:'背心',image}
+    {category:'外套',name:'私人姓名的長袖外套',image,coverage:true},{category:'下身',name:'背心',image,coverage:'true'},
+    {category:'上衣',name:'長袖條紋衫',image},{category:'配件',name:'太陽眼鏡',image}
   ]};
   await client.send(id,input);
   assert.equal(latestPublic(),id);
@@ -85,7 +91,10 @@ test('public studio uses a short-lived job capability and a separate wrapped ima
   stage='tamper';
   await assert.rejects(restored.read(),{name:'OperationError'});
   stage='complete';
-  assert.equal((await restored.read()).image,image);
+  assert.deepEqual(await restored.read(),{state:'done',image,views:{front:image},seconds:28});
+  stage='multi';
+  assert.deepEqual(await restored.read(),{state:'done',image,views:{front:image,...views},seconds:92});
+  assert.ok(storage.size===1&&!storage.get(store).includes('data:image/'));
   await assert.rejects(client.send(id2,input),/^Error: limit$/);
   assert.equal(latestPublic(),id);
   await restored.discard(id);

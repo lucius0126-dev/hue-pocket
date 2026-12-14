@@ -9,6 +9,9 @@ test('JPEG export preserves binary bytes, filename and MIME type', async () => {
   const file = jpegFile(url);
   assert.ok(file instanceof File);
   assert.equal(file.name, 'wardrobe-tryon.jpg');
+  assert.equal(jpegFile(url, 'side').name, 'wardrobe-tryon-side.jpg');
+  assert.equal(jpegFile(url, 'back').name, 'wardrobe-tryon-back.jpg');
+  assert.equal(jpegFile(url, 'other').name, 'wardrobe-tryon.jpg');
   assert.equal(file.type, 'image/jpeg');
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), bytes);
 });

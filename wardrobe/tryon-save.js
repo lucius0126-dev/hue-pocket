@@ -1,11 +1,12 @@
 const prefix='data:image/jpeg;base64,';
 
-export function jpegFile(dataURL){
+export function jpegFile(dataURL,angle='front'){
   if(typeof dataURL!=='string'||!dataURL.startsWith(prefix))throw Error('image');
   const binary=atob(dataURL.slice(prefix.length));
   const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
   if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('image');
-  return new File([bytes],'wardrobe-tryon.jpg',{type:'image/jpeg'});
+  const suffix=angle==='side'||angle==='back'?'-'+angle:'';
+  return new File([bytes],'wardrobe-tryon'+suffix+'.jpg',{type:'image/jpeg'});
 }
 
 export function canSharePhoto(nav,file){
@@ -15,8 +16,8 @@ export function canSharePhoto(nav,file){
 
 // A file-only share puts a real JPEG in the system sheet. Keep the call in
 // the tap handler so that WebKit still has the original user activation.
-export function setupPhotoSave({image,button,hint,download}){
-  const file=jpegFile(image.src);
+export function setupPhotoSave({image,button,hint,download,angle}){
+  const file=jpegFile(image.src,angle);
   const apple=/iPad|iPhone|iPod/.test(navigator.userAgent)||
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const touch=apple||/Android/.test(navigator.userAgent)||matchMedia('(pointer: coarse)').matches;

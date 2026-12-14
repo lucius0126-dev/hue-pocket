@@ -1,5 +1,6 @@
 import { productImage } from './gallery-data.js';
-import { garmentKind } from './garment-kinds.js';
+import { coverageFor, garmentKind } from './garment-kinds.js?v=angles1';
+import { completedResult, pendingResult } from './tryon-result.js';
 
 const endpoint = 'https://bidezato-wardrobe-tryon.onrender.com/v1';
 const utf8 = s => new TextEncoder().encode(s);
@@ -35,13 +36,14 @@ export async function outfit(items) {
   if(!items.length || items.length>8)throw Error('count');
   const result=[];
   for(const item of items){
+    const coverage=coverageFor(item)?{coverage:true}:{};
     if(item.source==='catalog') {
-      result.push({url:item.url});
+      result.push({url:item.url,...coverage});
       continue;
     }
     const src=productImage(item.image || '');
     if(!/^(?:\.\/assets\/|data:image\/(?:jpeg|png|webp);base64,)/.test(src))throw Error('image');
-    result.push({category:item.category,name:garmentKind(item),image:await photo(src,736)});
+    result.push({category:item.category,name:garmentKind(item),image:await photo(src,736),...coverage});
   }
   return result;
 }
@@ -78,11 +80,9 @@ export async function connect(secret) {
     },
     async read(id){
       const body=await call('/jobs/'+id);
-      if(!(body instanceof Uint8Array))return body;
+      if(!(body instanceof Uint8Array))return pendingResult(body);
       const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:body.slice(0,12),additionalData:utf8('wardrobe-v1/result/'+id)},key,body.slice(12));
-      const result=JSON.parse(new TextDecoder().decode(plain));
-      if(!result.error && !/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(result.image))throw Error('image');
-      return {...result,state:'done'};
+      return completedResult(JSON.parse(new TextDecoder().decode(plain)));
     },
     discard:id=>call('/jobs/'+id,'DELETE')
   };

@@ -1,5 +1,6 @@
 import { publicKeyJwk } from './public-key.js';
-import { allowedKind } from './garment-kinds.js';
+import { allowedKind, coverageFor } from './garment-kinds.js?v=angles1';
+import { completedResult, pendingResult } from './tryon-result.js';
 
 const url='https://bidezato-wardrobe-tryon.onrender.com/v1/public';
 const store='wardrobe.public.tryon.v1',ttl=20*60*1000;
@@ -60,8 +61,9 @@ const params=(iv,direction,id)=>({name:'AES-GCM',iv,additionalData:utf8('wardrob
 async function packet(record,obj){
   if(!Array.isArray(obj?.items)||obj.items.length<1||obj.items.length>8)throw Error('count');
   const items=obj.items.map(i=>{
-    if(i.url)return {url:i.url};
-    return {category:i.category,name:allowedKind(i.category,i.name),image:i.image};
+    const coverage=coverageFor(i)?{coverage:true}:{};
+    if(i.url)return {url:i.url,...coverage};
+    return {category:i.category,name:allowedKind(i.category,i.name),image:i.image,...coverage};
   });
   const plain=utf8(JSON.stringify({preset:'studio',created:Date.now(),variant:obj.variant===1?1:0,items}));
   if(plain.byteLength>8*1024*1024-256-12-16)throw Error('large');
@@ -109,16 +111,12 @@ export function createPublicClient(initialId){
       let body;
       try{body=await request('/jobs/'+id,'GET',record.token);}
       catch(e){if(['missing','auth'].includes(e.message))clear(id);throw e;}
-      if(!(body instanceof Uint8Array)){
-        if(!['queued','running'].includes(body?.state))throw Error('network');
-        return {state:body.state};
-      }
+      if(!(body instanceof Uint8Array))return pendingResult(body);
       const key=await aes(decode(record.key),'decrypt');
       const plain=await crypto.subtle.decrypt(params(body.slice(0,12),'result',id),key,body.slice(12));
-      const result=JSON.parse(new TextDecoder().decode(plain));
+      const result=completedResult(JSON.parse(new TextDecoder().decode(plain)));
       if(result.error)clear(id);
-      else if(!/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(result.image))throw Error('image');
-      return {...result,state:'done'};
+      return result;
     },
     async discard(id=initialId||active?.id){
       const record=credentials(id);
