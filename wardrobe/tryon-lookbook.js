@@ -2,13 +2,13 @@
 // network requests, remote product photos or image generation are needed.
 import { SHOWCASES } from './recommend.js';
 import { productImage } from './gallery-data.js';
+import { matte } from './tryon-matte.js';
 import { showPiece } from './tryon-piece.js';
 
 const W=1620,H=2160;
 const ink='#251f1a',wine='#753847';
 const face='Arial, "PingFang TC", "Microsoft JhengHei", sans-serif';
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
-const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
 const frame={x:142,y:102,w:1336,h:2004};
 function paper(ctx){
   const bg=ctx.createLinearGradient(0,0,0,H);
@@ -29,53 +29,7 @@ function portrait(ctx,img){
   const photo=temp.getContext('2d',{willReadFrequently:true});
   photo.drawImage(img,0,0,w,h);
   const pixels=photo.getImageData(0,0,w,h),d=pixels.data;
-  let match=0;
-  for(let row=0;row<100;row++){
-    for(const at of [.11,.89]){
-      const i=4*(Math.floor(h*row/100)*w+Math.floor(w*at));
-      if(d[i]>110&&d[i]<232&&Math.abs(d[i]-d[i+1])<9&&d[i+2]-d[i]>6&&d[i+2]-d[i]<28)match++;
-    }
-  }
-  const studio=match>170;
-  const limits=[];
-  for(let row=0;row<h;row++){
-    const start=row*w*4;
-    const l=start+4*Math.floor(w*.18),r=start+4*Math.floor(w*.82);
-    let left=w,right=0,run=0;
-    for(let col=0;col<w;col++){
-      const p=start+4*col,t=col/w;
-      const side=Math.min(t,1-t);
-      if(side<.16){d[p+3]=0;continue;}
-      if(!studio){
-        d[p+3]=Math.round(255*smooth((side-.19)/.105)*smooth((row/h-.04)/.04)*smooth((1-row/h)/.028));
-        continue;
-      }
-      const bg=d[l]+(d[r]-d[l])*clamp((t-.18)/.64,0,1);
-      const red=d[p],green=d[p+1],blue=d[p+2];
-      // The reverse view can be several stops bluer than the front.
-      // Treat the full range of sampled blue-grey backdrops as neutral.
-      const chroma=Math.max(10-(blue-red),blue-red-28,-4-(green-red),green-red-12);
-      const floor=smooth((row/h-.78)/.08);
-      const a=smooth(Math.max((chroma-1-floor)/6,(Math.abs(red-bg)-20-floor*12)/17));
-      d[p+3]=Math.round(255*a*smooth((side-.16)/.07));
-      if(a>.72){
-        if(++run>=6){left=Math.min(left,col-5);right=col;}
-      }else run=0;
-    }
-    if(studio&&right>left){
-      limits[row]=[left/w,right/w];
-      for(let i=0;i<left-6;i++)d[start+i*4+3]=0;
-      for(let i=right+7;i<w;i++)d[start+i*4+3]=0;
-      // Keep interior highlights and folds intact. The empty space between
-      // the legs remains transparent.
-      if(row>h*.085&&row<h*.56){
-        for(let col=left+6;col<right-6;col++){
-          const p=start+col*4;
-          if(col>w*.414&&col<w*.586)d[p+3]=255;
-        }
-      }
-    }else if(studio)for(let i=0;i<w;i++)d[start+i*4+3]=0;
-  }
+  const limits=matte(d,w,h);
   photo.putImageData(pixels,0,0);
   ctx.drawImage(temp,x,y);temp.width=temp.height=1;
   return limits;
